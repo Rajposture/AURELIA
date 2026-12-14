@@ -19,37 +19,11 @@ coverage/
 !.env.example
 
 # ==========================================
-# LOCAL IMAGE ASSETS — DO NOT UPLOAD
+# KEEP WEBSITE ASSETS IN GITHUB
 # ==========================================
-
-/public/**/*.jpg
-/public/**/*.jpeg
-/public/**/*.png
-/public/**/*.webp
-/public/**/*.avif
-/public/**/*.gif
-
-# ==========================================
-# KEEP BRAND ASSETS IN GITHUB
-# ==========================================
-
-!/public/aurelia-logo.png
-!/public/aurelia-mark.png
-!/public/aurelia-wordmark.png
-!/public/favicon.png
-
-!/public/aurelia-mark.svg
-!/public/aurelia-wordmark.svg
-!/public/favicon.svg
-
-# ==========================================
-# LOCAL VIDEO ASSETS — DO NOT UPLOAD
-# ==========================================
-
-/public/**/*.mp4
-/public/**/*.webm
-/public/**/*.mov
-/public/**/*.m4v
+# Do NOT ignore JPG, PNG, SVG, WebP or video files.
+# GitHub Pages needs these assets for deployment.
+# Includes the 300-frame animation sequence.
 
 # ==========================================
 # SYSTEM FILES
