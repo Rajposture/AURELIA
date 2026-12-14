@@ -1,5 +1,5 @@
 {
-  "name": "aurelia-frame-scroll",
+  "name": "aurelia-estates",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -10,9 +10,10 @@
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
-    "vite": "latest",
+    "motion": "^12.23.24",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "vite": "latest"
   },
   "devDependencies": {}
 }
