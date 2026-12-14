@@ -1,23 +1,64 @@
-# Dependencies and build output
+
+# ==========================================
+# AURELIA ESTATES — GIT IGNORE
+# ==========================================
+
+# Dependencies
 node_modules/
+
+# Production build
 dist/
 
-# Environment variables and local secrets
+# Build and test cache
+coverage/
+.vite/
+
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
 
-# Local image sequence (keep these files locally; host them separately for deployment)
-public/**/*.jpg
-public/**/*.jpeg
-public/**/*.png
-public/**/*.webp
-public/**/*.avif
+# ==========================================
+# LOCAL IMAGE ASSETS — DO NOT UPLOAD
+# ==========================================
 
-# ...but keep the brand assets tracked
-!public/aurelia-*.png
-!public/favicon.png
+/public/**/*.jpg
+/public/**/*.jpeg
+/public/**/*.png
+/public/**/*.webp
+/public/**/*.avif
+/public/**/*.gif
 
-# Local videos
-public/**/*.mp4
-public/**/*.webm
+# ==========================================
+# KEEP BRAND ASSETS IN GITHUB
+# ==========================================
+
+!/public/aurelia-logo.png
+!/public/aurelia-mark.png
+!/public/aurelia-wordmark.png
+!/public/favicon.png
+
+!/public/aurelia-mark.svg
+!/public/aurelia-wordmark.svg
+!/public/favicon.svg
+
+# ==========================================
+# LOCAL VIDEO ASSETS — DO NOT UPLOAD
+# ==========================================
+
+/public/**/*.mp4
+/public/**/*.webm
+/public/**/*.mov
+/public/**/*.m4v
+
+# ==========================================
+# SYSTEM FILES
+# ==========================================
+
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
