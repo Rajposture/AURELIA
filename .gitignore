@@ -14,6 +14,10 @@ public/**/*.png
 public/**/*.webp
 public/**/*.avif
 
+# ...but keep the brand assets tracked
+!public/aurelia-*.png
+!public/favicon.png
+
 # Local videos
 public/**/*.mp4
 public/**/*.webm
