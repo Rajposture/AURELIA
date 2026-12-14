@@ -5,3 +5,26 @@ dist
 .env
 .env.*
 !.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Local image assets
+public/**/*.jpg
+public/**/*.jpeg
+public/**/*.png
+public/**/*.webp
+public/**/*.avif
+
+# Also ignore images inside src
+src/**/*.jpg
+src/**/*.jpeg
+src/**/*.png
+src/**/*.webp
+src/**/*.avif
