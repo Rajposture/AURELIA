@@ -1,12 +1,13 @@
-// Renderers for the scroll-scrubbed hero stage.
+// Renderers for the full-page scroll-scrubbed backdrop.
 //
 //  • createFrameRenderer  – plays the original 300-frame JPG sequence
-//                           (public/ezgif-frame-001.jpg … 300) if it is present.
-//  • createSceneRenderer  – a self-contained cinematic fallback drawn on canvas:
-//                           villa close-up → pull-back to a golden coastline →
-//                           drone fly-by → dive through the surface → reef.
+//                           (public/ezgif-frame-001.jpg … 300): ocean → coast → villa → interior.
+//                           Accepts a fractional frame and cross-blends neighbours for a
+//                           video-smooth scrub. Memory stays bounded (dense window + sparse keys).
+//  • createSceneRenderer  – self-contained cinematic fallback drawn on canvas if the frames are missing.
 //
-// Both expose { resize(), render(progress 0..1, timeSeconds), dispose() }.
+// Frame renderer: { resize(), render(frame 0..299), dispose() }
+// Scene renderer: { resize(), render(progress 0..1, timeSeconds), dispose() }
 
 export const FRAME_COUNT = 300;
 const BASE = import.meta.env.BASE_URL;
@@ -36,70 +37,120 @@ const rng = (seed) => () => {
 
 function fitCanvas(canvas, maxDpr) {
   const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-  const w = Math.max(1, Math.round(window.innerWidth * dpr));
-  const h = Math.max(1, Math.round(window.innerHeight * dpr));
+  const box = canvas.getBoundingClientRect();
+  const w = Math.max(1, Math.round((box.width || window.innerWidth) * dpr));
+  const h = Math.max(1, Math.round((box.height || window.innerHeight) * dpr));
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
   return { w, h, dpr };
 }
 
 /* ───────────────────── 300-frame sequence ───────────────────── */
-export function createFrameRenderer(canvas) {
-  const ctx = canvas.getContext("2d", { alpha: false });
+export function createFrameRenderer(canvas, { onFrame } = {}) {
+  const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+  const small = Math.min(window.innerWidth, window.innerHeight) < 600;
+  const WINDOW = small ? 18 : 28;          // dense preload radius around the current frame
+  const KEEP = WINDOW + 18;                // frames kept before pruning
+  const SPARSE = small ? 8 : 5;            // every Nth frame stays cached for fast jumps
+  const MAX_ACTIVE = small ? 5 : 8;        // parallel requests
   const cache = new Map();
-  const requested = new Uint8Array(FRAME_COUNT);
-  let w = 1, h = 1, last = -1, wanted = 0, disposed = false;
+  const state = new Uint8Array(FRAME_COUNT); // 0 idle · 1 loading · 2 ready · 3 failed
+  let w = 1, h = 1, wanted = 0, active = 0, disposed = false, lastKey = "";
 
-  const draw = (index) => {
-    let use = clamp(index, 0, FRAME_COUNT - 1);
-    if (!cache.has(use)) {
-      let found = -1;
-      for (let d = 1; d <= 24 && found < 0; d++) {
-        if (cache.has(use - d)) found = use - d;
-        else if (cache.has(use + d)) found = use + d;
-      }
-      if (found < 0) return;
-      use = found;
+  const nearest = (i) => {
+    if (cache.has(i)) return i;
+    for (let d = 1; d < FRAME_COUNT; d++) {
+      if (cache.has(i - d)) return i - d;
+      if (cache.has(i + d)) return i + d;
     }
-    if (use === last) return;
-    const img = cache.get(use);
-    const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-    const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-    ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
-    last = use;
+    return -1;
   };
 
-  const prune = (center) => {
-    for (const [i] of cache) {
-      if (Math.abs(i - center) > 30) { cache.delete(i); requested[i] = 0; }
-    }
+  const cover = (bmp) => {
+    const bw = bmp.width || bmp.naturalWidth;
+    const bh = bmp.height || bmp.naturalHeight;
+    const s = Math.max(w / bw, h / bh);
+    const dw = bw * s, dh = bh * s;
+    ctx.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh);
   };
 
-  const load = (i) => {
-    if (i < 0 || i >= FRAME_COUNT || requested[i] || disposed) return;
-    requested[i] = 1;
+  const draw = (f) => {
+    const idx = nearest(clamp(Math.round(f), 0, FRAME_COUNT - 1));
+    if (idx < 0) return;
+    const key = `${idx}|${w}x${h}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    cover(cache.get(idx));
+  };
+
+  const start = (i) => {
+    state[i] = 1; active++;
     const img = new Image();
     img.decoding = "async";
     img.src = frameUrl(i);
-    img.onload = async () => {
-      try { await img.decode?.(); } catch { /* ignore */ }
-      if (disposed) return;
-      cache.set(i, img);
-      if (Math.abs(i - wanted) <= 2 || last < 0) { last = -1; draw(wanted); }
+    const done = async (ok) => {
+      if (disposed) { active--; return; }
+      if (ok) {
+        let entry = img;
+        if (typeof createImageBitmap === "function") {
+          try { entry = await createImageBitmap(img); } catch { /* fallback to img */ }
+        }
+        if (disposed) { entry.close?.(); active--; return; }
+        state[i] = 2; cache.set(i, entry);
+        if (Math.abs(i - wanted) <= 2 || lastKey === "") { lastKey = ""; onFrame?.(); }
+      } else state[i] = 3;
+      active--;
+      pump();
     };
-    img.onerror = () => { requested[i] = 0; };
+    (img.decode ? img.decode() : new Promise((res, rej) => { img.onload = res; img.onerror = rej; }))
+      .then(() => done(true), () => done(img.complete && img.naturalWidth > 0));
+  };
+
+  const pick = () => {
+    for (let d = 0; d <= WINDOW; d++) {
+      if (wanted + d < FRAME_COUNT && state[wanted + d] === 0) return wanted + d;
+      if (wanted - d >= 0 && state[wanted - d] === 0) return wanted - d;
+    }
+    for (let d = 0; d < FRAME_COUNT; d++) {
+      const up = wanted + d, dn = wanted - d;
+      if (up < FRAME_COUNT && up % SPARSE === 0 && state[up] === 0) return up;
+      if (dn >= 0 && dn % SPARSE === 0 && state[dn] === 0) return dn;
+    }
+    return -1;
+  };
+
+  function pump() {
+    while (!disposed && active < MAX_ACTIVE) {
+      const i = pick();
+      if (i < 0) return;
+      start(i);
+    }
+  }
+
+  const prune = () => {
+    for (const [i, entry] of cache) {
+      if (Math.abs(i - wanted) > KEEP && i % SPARSE !== 0) {
+        entry.close?.();
+        cache.delete(i);
+        state[i] = 0;
+      }
+    }
   };
 
   return {
-    resize() { ({ w, h } = fitCanvas(canvas, 1.5)); last = -1; draw(wanted); },
-    render(p) {
-      wanted = Math.round(clamp(p) * (FRAME_COUNT - 1));
-      load(wanted);
-      for (let o = 1; o <= 14; o++) { load(wanted - o); load(wanted + o); }
-      prune(wanted);
-      draw(wanted);
+    resize() { ({ w, h } = fitCanvas(canvas, 1.5)); lastKey = ""; draw(wanted); },
+    render(f) {
+      f = clamp(f, 0, FRAME_COUNT - 1);
+      const next = Math.round(f);
+      if (next !== wanted) { wanted = next; prune(); }
+      pump();
+      draw(f);
     },
-    dispose() { disposed = true; cache.clear(); }
+    dispose() {
+      disposed = true;
+      for (const entry of cache.values()) entry.close?.();
+      cache.clear();
+    }
   };
 }
 
