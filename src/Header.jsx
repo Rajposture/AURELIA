@@ -13,10 +13,11 @@ const LINKS = [
   { hash: "#home", label: "Home" },
   { hash: "#residences", label: "Residences" },
   { hash: "#story", label: "Our story" },
-  { hash: "#features", label: "Features" }
+  { hash: "#features", label: "Features" },
+  { hash: "#villa-3d", label: "3D Tour" }
 ];
 const SERVICES = ["Private viewings", "Property advisory", "Owner services"];
-const SPY = ["#home", "#residences", "#story", "#features", "#contact"];
+const SPY = ["#home", "#residences", "#story", "#features", "#contact", "#villa-3d"];
 
 function useActiveSection() {
   const [active, setActive] = useState("#home");
@@ -27,7 +28,7 @@ function useActiveSection() {
       const line = window.innerHeight * 0.42;
       let current = "#home";
       SPY.forEach((h) => { const el = document.querySelector(h); if (el && el.getBoundingClientRect().top <= line) current = h; });
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = "#contact";
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = "#villa-3d";
       setActive(current);
     };
     const on = () => { if (!raf) raf = requestAnimationFrame(update); };

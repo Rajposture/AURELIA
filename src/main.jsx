@@ -5,6 +5,7 @@ import Backdrop from "./Backdrop.jsx";
 import Header from "./Header.jsx";
 import Stage from "./Stage.jsx";
 import { Residences, About, Contact, Footer } from "./Sections.jsx";
+import SpinViewer from "./components/SpinViewer.jsx";
 import "./styles.css";
 
 function App() {
@@ -26,6 +27,7 @@ function App() {
         <Residences onNav={onNav} />
         <About />
         <Contact />
+        <SpinViewer />
       </main>
       <Footer onNav={onNav} />
     </MotionConfig>
