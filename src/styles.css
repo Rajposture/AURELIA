@@ -1085,7 +1085,7 @@ em { font-style: italic; color: var(--gold); }
   border-top: 1px solid var(--line);
 }
 .spin-head { align-items: end; }
-.spin-mode-switch {
+.sec-head > .spin-mode-switch {
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -1094,54 +1094,57 @@ em { font-style: italic; color: var(--gold); }
   gap: 4px;
   padding: 5px;
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03));
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(16, 17, 15, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 }
 .spin-mode-switch button {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 7px 14px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 18px;
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: rgba(241, 236, 226, 0.82);
-  font-size: 12px;
+  color: rgba(241, 236, 226, 0.78);
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition: background 0.25s, color 0.25s;
 }
-.spin-mode-switch button.is-active {
-  background: var(--gold);
-  color: var(--ink);
-}
+.spin-mode-switch button:hover:not(.is-active) { color: var(--ivory); background: rgba(255, 255, 255, 0.08); }
+.spin-mode-switch button.is-active { background: var(--gold); color: var(--ink); }
 
-.spin-shell {
-  display: grid;
-  gap: 14px;
-}
+.spin-shell { display: grid; gap: 14px; }
+
+/* stage */
 .spin-stage {
+  --spin-h: clamp(360px, 60vh, 620px);
   position: relative;
   width: 100%;
-  height: clamp(340px, 56vh, 580px);
-  border-radius: 26px;
+  height: var(--spin-h);
+  border-radius: 24px;
   overflow: hidden;
   cursor: grab;
   touch-action: pan-y;
   user-select: none;
-  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03));
+  -webkit-user-select: none;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(22px) saturate(1.4);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 28px 60px rgba(0, 0, 0, 0.34);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
+.spin-stage.is-model {
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 42%, #ffffff 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, #fbfbfa 0%, #f1f2f4 100%);
+}
+.spin-stage.is-orbit { background: #0d0e0c; }
 .spin-stage.is-dragging { cursor: grabbing; }
 .spin-stage:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 
+/* HUD */
 .spin-hud-top {
   position: absolute;
   z-index: 4;
@@ -1156,43 +1159,49 @@ em { font-style: italic; color: var(--gold); }
 .spin-angle {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
+  gap: 9px;
+  padding: 8px 14px;
   border-radius: 999px;
   font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--ivory);
-  background: rgba(12, 13, 11, 0.56);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: rgba(241, 236, 226, 0.94);
+  background: rgba(16, 17, 15, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
-.spin-badge i { color: var(--gold); }
+.spin-badge svg { color: var(--gold); }
+.spin-badge-sep { width: 1px; height: 11px; background: rgba(255, 255, 255, 0.28); }
 
+/* model */
 .spin-viewport {
   width: 100%;
   height: 100%;
   display: grid;
   place-items: center;
   transform-style: preserve-3d;
-  transition: transform 0.08s ease-out;
+  transition: transform 0.06s linear;
   will-change: transform;
 }
 .spin-stage.is-dragging .spin-viewport { transition: none; }
 .spin-model-wrap {
   position: relative;
-  max-width: min(760px, 86%);
-  max-height: 82%;
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  width: min(94%, calc(var(--spin-h) * 1.34));
+  aspect-ratio: 3 / 2;
+  transform-style: preserve-3d;
 }
 .spin-model-wrap img {
   display: block;
   width: 100%;
-  height: auto;
-  max-height: calc(clamp(340px, 56vh, 580px) * 0.82);
-  object-fit: contain;
+  height: 100%;
+  object-fit: cover;
   pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%), linear-gradient(180deg, transparent 0, #000 10%, #000 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%), linear-gradient(180deg, transparent 0, #000 10%, #000 90%, transparent 100%);
+  mask-composite: intersect;
 }
 .spin-orbit-img {
   width: 100%;
@@ -1201,12 +1210,13 @@ em { font-style: italic; color: var(--gold); }
   pointer-events: none;
 }
 
+/* pins */
 .spin-pin {
   position: absolute;
   z-index: 5;
-  transform: translate(-50%, -50%);
-  width: 34px;
-  height: 34px;
+  transform: translate3d(-50%, -50%, 36px);
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1217,57 +1227,61 @@ em { font-style: italic; color: var(--gold); }
 }
 .spin-pin-pulse {
   position: absolute;
-  inset: 0;
+  inset: 3px;
   border-radius: 50%;
-  border: 1px solid rgba(212, 175, 106, 0.8);
-  animation: pin-pulse 2.2s ease-out infinite;
+  border: 1px solid rgba(180, 143, 78, 0.85);
+  animation: pin-pulse 2.4s ease-out infinite;
 }
 @keyframes pin-pulse {
   0% { transform: scale(0.9); opacity: 0.9; }
-  100% { transform: scale(1.75); opacity: 0; }
+  100% { transform: scale(1.8); opacity: 0; }
 }
 .spin-pin-dot {
   position: relative;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   font-size: 10px;
   font-weight: 700;
-  color: var(--ink);
+  letter-spacing: 0.02em;
+  color: var(--gold);
+  background: var(--ink);
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 8px 18px rgba(16, 17, 15, 0.3);
+  transition: transform 0.25s var(--ease), background 0.25s, color 0.25s;
+}
+.spin-pin:hover .spin-pin-dot { transform: scale(1.12); }
+.spin-pin.is-active .spin-pin-dot {
+  transform: scale(1.18);
   background: var(--gold);
-  border: 2px solid #fff;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-  transition: transform 0.25s var(--ease), background 0.25s;
+  color: var(--ink);
 }
-.spin-pin.is-active .spin-pin-dot,
-.spin-pin:hover .spin-pin-dot {
-  transform: scale(1.16);
-  background: #fff;
-}
+.spin-pin:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
+/* note card */
 .spin-note {
   padding: 16px 18px;
-  border-radius: 18px;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.65);
-  background: linear-gradient(135deg, rgba(16, 17, 15, 0.78), rgba(16, 17, 15, 0.62));
-  border: 1px solid rgba(212, 175, 106, 0.42);
+  border-radius: 16px;
+  background: rgba(16, 17, 15, 0.86);
+  border: 1px solid rgba(212, 175, 106, 0.4);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 18px 40px rgba(16, 17, 15, 0.28);
 }
 .spin-note.desktop-only {
   position: absolute;
   z-index: 6;
   left: 18px;
   bottom: 18px;
-  width: min(320px, 40%);
+  width: min(330px, 40%);
 }
 .spin-note-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.18em;
@@ -1275,27 +1289,32 @@ em { font-style: italic; color: var(--gold); }
   color: var(--gold);
 }
 .spin-note-head button {
-  width: 26px;
-  height: 26px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ivory);
   cursor: pointer;
+  transition: background 0.2s, color 0.2s;
 }
+.spin-note-head button:hover { background: var(--gold); color: var(--ink); border-color: var(--gold); }
 .spin-note h3 {
   font-family: var(--serif);
   font-weight: 500;
-  font-size: 22px;
+  font-size: 23px;
   line-height: 1.1;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 .spin-note p {
   font-size: 13px;
-  line-height: 1.5;
-  color: rgba(241, 236, 226, 0.84);
+  line-height: 1.55;
+  color: rgba(241, 236, 226, 0.82);
 }
 
+/* zoom / reset */
 .spin-controls {
   position: absolute;
   z-index: 6;
@@ -1303,32 +1322,94 @@ em { font-style: italic; color: var(--gold); }
   bottom: 18px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(12, 13, 11, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(16, 17, 15, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 .spin-controls button {
-  min-width: 38px;
+  display: grid;
+  place-items: center;
+  width: 38px;
   height: 36px;
-  padding: 0 12px;
+  padding: 0;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--ivory);
-  font-size: 12px;
-  font-weight: 600;
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
 }
-.spin-controls button:hover:not(:disabled) {
-  background: var(--gold);
-  color: var(--ink);
-}
-.spin-controls button:disabled { opacity: 0.35; cursor: not-allowed; }
+.spin-controls button:hover:not(:disabled) { background: var(--gold); color: var(--ink); }
+.spin-controls button:disabled { opacity: 0.3; cursor: not-allowed; }
+.spin-controls button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 
+/* rotation scrubber */
+.spin-scrubber {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 0 6px;
+}
+.spin-scrubber-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.spin-scrubber-value {
+  min-width: 78px;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ivory);
+}
+.spin-scrubber input[type="range"] {
+  --p: 50%;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.spin-scrubber input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--gold) var(--p), rgba(241, 236, 226, 0.22) var(--p));
+}
+.spin-scrubber input[type="range"]::-moz-range-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--gold) var(--p), rgba(241, 236, 226, 0.22) var(--p));
+}
+.spin-scrubber input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6.5px;
+  border-radius: 50%;
+  background: var(--ivory);
+  border: 3px solid var(--gold);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.spin-scrubber input[type="range"]::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ivory);
+  border: 3px solid var(--gold);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.spin-scrubber input[type="range"]:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 6px; }
+
+/* phones & tablets */
 .spin-mobile-notes { display: none; gap: 10px; }
 .spin-pin-pills {
   display: flex;
@@ -1342,22 +1423,18 @@ em { font-style: italic; color: var(--gold); }
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 40px;
-  padding: 8px 14px;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 15px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(16, 17, 15, 0.5);
   color: var(--ivory);
   font-size: 12px;
   cursor: pointer;
 }
 .spin-pin-pills button span { color: var(--gold); font-weight: 700; }
-.spin-pin-pills button.is-active {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: var(--ink);
-}
+.spin-pin-pills button.is-active { background: var(--gold); border-color: var(--gold); color: var(--ink); }
 .spin-pin-pills button.is-active span { color: var(--ink); }
 
 /* ───────────── Footer (glass over final scroll frames, matching reference video) ───────────── */
@@ -1598,9 +1675,10 @@ em { font-style: italic; color: var(--gold); }
 
   .contact-sec { grid-template-columns: 1fr; }
 
-  .spin-stage { height: 340px; }
+  .spin-stage { --spin-h: 360px; }
   .spin-note.desktop-only { display: none; }
   .spin-mobile-notes { display: grid; }
+  .spin-scrubber { gap: 12px; }
 }
 
 @media (max-width: 640px) {
@@ -1624,9 +1702,13 @@ em { font-style: italic; color: var(--gold); }
   .depth-info { display: none; }
   .spin-badge { display: none; }
   .spin-hud-top { justify-content: flex-end; }
+  .spin-mode-switch button { padding: 8px 13px; font-size: 12px; }
 }
 
 @media (max-width: 440px) {
+  .spin-stage { --spin-h: 300px; }
+  .spin-scrubber-label { display: none; }
+  .spin-scrubber { grid-template-columns: 1fr auto; }
   .depth-text { font-size: 11px; line-height: 1.5; max-width: 100%; }
   .arrival-social { display: none; }
   .glass-card { flex: 0 0 78%; }
