@@ -86,7 +86,7 @@ export default function ServicesPage() {
       <main className="page-content subpage">
         <section className="page-hero">
           <Reveal as="span" className="eyebrow gold" y={14}>
-            <ShinyText text="Bespoke Representation" color="#d4af6a" shineColor="#fff4d6" speed={3.2} />
+            <ShinyText text="Bespoke Representation" color="#f3d284" shineColor="#fffaf0" speed={3.2} />
           </Reveal>
           <BlurText
             as="h1"

@@ -42,7 +42,7 @@ export default function ResidencesPage() {
       <main className="page-content subpage">
         <section className="page-hero">
           <Reveal as="span" className="eyebrow gold" y={14}>
-            <ShinyText text="Private Portfolio · 2026" color="#d4af6a" shineColor="#fff4d6" speed={3.2} />
+            <ShinyText text="Private Portfolio · 2026" color="#f3d284" shineColor="#fffaf0" speed={3.2} />
           </Reveal>
           <BlurText
             as="h1"
@@ -130,7 +130,7 @@ export default function ResidencesPage() {
             </div>
           ) : (
             <motion.div
-              className="catalog-grid"
+              className={`catalog-grid ${loading ? "is-loading" : ""}`}
               variants={stagger(0.08)}
               initial={reduce ? false : "hidden"}
               animate="show"

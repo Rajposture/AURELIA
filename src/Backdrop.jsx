@@ -68,10 +68,10 @@ export default function Backdrop() {
       last = now;
       const y = window.scrollY;
       const target = sample(pts, y, "f");
-      // gentle inertia: the film glides smoothly to the scroll position without lag
+      // silky inertia: frame glides smoothly to the scroll position with zero jitter
       if (shown < 0 || reduce) shown = target;
-      else shown += (target - shown) * (1 - Math.exp(-dt / 0.065));
-      if (Math.abs(target - shown) < 0.01) shown = target;
+      else shown += (target - shown) * (1 - Math.exp(-dt / 0.055));
+      if (Math.abs(target - shown) < 0.008) shown = target;
       scrim.style.opacity = sample(pts, y, "s").toFixed(3);
       if (renderer) {
         if (isFrames) renderer.render(shown);

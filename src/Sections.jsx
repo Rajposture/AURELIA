@@ -37,7 +37,7 @@ export function Residences() {
       <div className="sec-head">
         <div>
           <Reveal as="span" className="eyebrow gold" y={16}>
-            <ShinyText text="A curated collection" color="#d4af6a" shineColor="#fff4d6" speed={3.2} />
+            <ShinyText text="A curated collection" color="#f3d284" shineColor="#fffaf0" speed={3.2} />
           </Reveal>
           <BlurText
             as="h2"
@@ -160,7 +160,7 @@ export function About() {
       <div className="sec-head">
         <div className="about-intro">
           <Reveal as="span" className="eyebrow gold" y={16}>
-            <ShinyText text="The Aurelia difference" color="#d4af6a" shineColor="#fff4d6" speed={3.2} />
+            <ShinyText text="The Aurelia difference" color="#f3d284" shineColor="#fffaf0" speed={3.2} />
           </Reveal>
           <BlurText
             as="h2"
@@ -230,7 +230,7 @@ export function Contact() {
     >
       <Reveal className="cta-copy" y={28}>
         <span className="eyebrow gold">
-          <ShinyText text="Your private viewing awaits" color="#d4af6a" shineColor="#fff4d6" speed={3.2} />
+          <ShinyText text="Your private viewing awaits" color="#f3d284" shineColor="#fffaf0" speed={3.2} />
         </span>
         <BlurText
           as="h2"

@@ -86,7 +86,7 @@ export default function ResidenceDetailPage() {
           <div className="detail-head-row">
             <div>
               <span className="eyebrow gold">
-                <ShinyText text={`${villa.collectionLabel} · ${villa.status}`} color="#d4af6a" shineColor="#fff4d6" speed={3.2} />
+                <ShinyText text={`${villa.collectionLabel} · ${villa.status}`} color="#f3d284" shineColor="#fffaf0" speed={3.2} />
               </span>
               <BlurText
                 as="h1"

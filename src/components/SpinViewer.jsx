@@ -631,7 +631,7 @@ export default function SpinViewer() {
       <div className="sec-head spin-head">
         <div>
           <Reveal as="span" className="eyebrow gold" y={16}>
-            <ShinyText text="Architectural inspection" color="#d4af6a" shineColor="#fff4d6" speed={3.2} />
+            <ShinyText text="Architectural inspection" color="#f3d284" shineColor="#fffaf0" speed={3.2} />
           </Reveal>
           <BlurText
             as="h2"

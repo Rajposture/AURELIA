@@ -22,7 +22,7 @@ export default function ContactPage() {
       <main className="page-content subpage">
         <section className="page-hero">
           <Reveal as="span" className="eyebrow gold" y={14}>
-            <ShinyText text="Private Client Desk" color="#d4af6a" shineColor="#fff4d6" speed={3.2} />
+            <ShinyText text="Private Client Desk" color="#f3d284" shineColor="#fffaf0" speed={3.2} />
           </Reveal>
           <BlurText
             as="h1"
