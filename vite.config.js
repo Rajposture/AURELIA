@@ -5,6 +5,10 @@ export default defineConfig({
   plugins: [react()],
   // Root-relative base ensures SPA nested routes (/residences/:slug) load assets reliably on Vercel.
   base: "/",
+  build: {
+    outDir: "dist",
+    emptyOutDir: true
+  },
   server: {
     proxy: {
       "/api": {
