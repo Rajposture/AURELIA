@@ -1,61 +1,31 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import BlurText from "./components/reactbits/BlurText.jsx";
 import ShinyText from "./components/reactbits/ShinyText.jsx";
 import SpotlightCard from "./components/reactbits/SpotlightCard.jsx";
-import { EASE, Reveal, RevealImage, rise, stagger } from "./motion.jsx";
+import EnquiryForm from "./components/EnquiryForm.jsx";
+import { Reveal, RevealImage, rise, stagger } from "./motion.jsx";
 import { VillaArt, useFrames } from "./art.jsx";
 import { frameUrl } from "./stage.js";
+import { FALLBACK_RESIDENCES } from "./data/residences.js";
+import { fetchResidences, subscribeNewsletter, validateEmail } from "./lib/api.js";
 
 const asset = (f) => `${import.meta.env.BASE_URL}${f}`;
 
-const properties = [
-  {
-    n: "01",
-    name: "The Ocean Crest",
-    place: "Coastal Collection",
-    detail: "Cliffside living, framed by endless blue.",
-    specs: ["4 beds", "5 baths", "4,200 sq. ft."],
-    tag: "Oceanfront",
-    art: "coast",
-    frame: 75
-  },
-  {
-    n: "02",
-    name: "The Aurelia Residence",
-    place: "Signature Collection",
-    detail: "A private sanctuary of light and natural materials.",
-    specs: ["5 beds", "6 baths", "5,100 sq. ft."],
-    tag: "Signature",
-    art: "signature",
-    frame: 150
-  },
-  {
-    n: "03",
-    name: "The Solstice Villa",
-    place: "Horizon Collection",
-    detail: "Quiet luxury with a view that never ends.",
-    specs: ["4 beds", "4 baths", "3,800 sq. ft."],
-    tag: "Limited release",
-    art: "horizon",
-    frame: 225
-  },
-  {
-    n: "04",
-    name: "Horizon Pavilion",
-    place: "Evening Collection",
-    detail: "Glass, water and stillness after dark.",
-    specs: ["3 beds", "4 baths", "3,200 sq. ft."],
-    tag: "New",
-    art: "pavilion",
-    frame: 300
-  }
-];
-
-/* ───────────── Residences — 21st.dev-inspired glass property cards + Motion interactions ───────────── */
-export function Residences({ onNav }) {
+/* ───────────── Residences — featured 4 villas linking to detail & catalog pages ───────────── */
+export function Residences() {
   const hasFrames = useFrames();
   const reduce = useReducedMotion();
+  const [items, setItems] = useState(() => FALLBACK_RESIDENCES.filter((r) => r.featured));
+
+  useEffect(() => {
+    let alive = true;
+    fetchResidences({ featured: true }).then(({ items: data }) => {
+      if (alive && data.length) setItems(data.slice(0, 4));
+    });
+    return () => { alive = false; };
+  }, []);
 
   return (
     <section
@@ -79,9 +49,14 @@ export function Residences({ onNav }) {
             distance={28}
           />
         </div>
-        <Reveal as="p" delay={0.15} y={20}>
-          Distinctive residences in remarkable settings, each chosen for the feeling it creates.
-        </Reveal>
+        <div className="sec-head-aside">
+          <Reveal as="p" delay={0.15} y={20}>
+            Distinctive residences in remarkable settings, each chosen for the feeling it creates.
+          </Reveal>
+          <Link className="pill-link" to="/residences">
+            Explore full collection <i className="fa-solid fa-arrow-right" />
+          </Link>
+        </div>
       </div>
 
       <motion.div
@@ -91,52 +66,53 @@ export function Residences({ onNav }) {
         whileInView="show"
         viewport={{ once: true, amount: 0.15 }}
       >
-        {properties.map((pr, idx) => (
-          <motion.a
-            key={pr.n}
-            className="prop-card"
-            href="#contact"
-            onClick={onNav("#contact")}
-            aria-label={`Enquire about ${pr.name}`}
+        {items.map((pr, idx) => (
+          <motion.div
+            key={pr.slug}
             variants={rise}
             whileHover={reduce ? undefined : { y: -8 }}
             whileTap={{ scale: 0.985 }}
             transition={{ type: "spring", stiffness: 320, damping: 26 }}
           >
-            <div className="prop-img">
-              {hasFrames ? (
-                <RevealImage
-                  src={frameUrl(pr.frame - 1)}
-                  alt={`${pr.name} luxury villa`}
-                  delay={idx * 0.08}
-                  blur={8}
-                  duration={0.95}
-                />
-              ) : (
-                <VillaArt variant={pr.art} />
-              )}
-              <span className="property-tag">{pr.tag}</span>
-              <span className="prop-arrow" aria-hidden="true">
-                <i className="fa-solid fa-arrow-up-right-from-square" />
-              </span>
-            </div>
-            <div className="prop-body">
-              <div className="property-meta">
-                <span>{pr.place}</span>
-                <span>{pr.n}</span>
+            <Link
+              className="prop-card"
+              to={`/residences/${pr.slug}`}
+              aria-label={`View ${pr.name}`}
+            >
+              <div className="prop-img">
+                {hasFrames ? (
+                  <RevealImage
+                    src={frameUrl(pr.frame - 1)}
+                    alt={`${pr.name} luxury villa`}
+                    delay={idx * 0.08}
+                    blur={8}
+                    duration={0.95}
+                  />
+                ) : (
+                  <VillaArt variant={pr.art} />
+                )}
+                <span className="property-tag">{pr.tag}</span>
+                <span className="prop-arrow" aria-hidden="true">
+                  <i className="fa-solid fa-arrow-up-right-from-square" />
+                </span>
               </div>
-              <h3>{pr.name}</h3>
-              <p>{pr.detail}</p>
-              <div className="property-specs">
-                {pr.specs.map((s, i) => (
-                  <React.Fragment key={s}>
-                    {i > 0 && <i aria-hidden="true" />}
-                    <span>{s}</span>
-                  </React.Fragment>
-                ))}
+              <div className="prop-body">
+                <div className="property-meta">
+                  <span>{pr.collectionLabel}</span>
+                  <span>{pr.number}</span>
+                </div>
+                <h3>{pr.name}</h3>
+                <p>{pr.tagline}</p>
+                <div className="property-specs">
+                  <span>{pr.beds} beds</span>
+                  <i aria-hidden="true" />
+                  <span>{pr.baths} baths</span>
+                  <i aria-hidden="true" />
+                  <span>{pr.sqft.toLocaleString()} sq. ft.</span>
+                </div>
               </div>
-            </div>
-          </motion.a>
+            </Link>
+          </motion.div>
         ))}
       </motion.div>
     </section>
@@ -181,22 +157,29 @@ export function About() {
       data-frame="232"
       data-scrim="0.14"
     >
-      <div className="about-intro">
-        <Reveal as="span" className="eyebrow gold" y={16}>
-          <ShinyText text="The Aurelia difference" color="#d4af6a" shineColor="#fff4d6" speed={3.2} />
-        </Reveal>
-        <BlurText
-          as="h2"
-          text="Not simply a place to live."
-          accent="A way to experience life."
-          delay={65}
-          direction="bottom"
-          blur={10}
-          distance={28}
-        />
-        <Reveal as="p" delay={0.15} y={20}>
-          A considered collection of exceptional private residences, selected for their setting, architecture and enduring character.
-        </Reveal>
+      <div className="sec-head">
+        <div className="about-intro">
+          <Reveal as="span" className="eyebrow gold" y={16}>
+            <ShinyText text="The Aurelia difference" color="#d4af6a" shineColor="#fff4d6" speed={3.2} />
+          </Reveal>
+          <BlurText
+            as="h2"
+            text="Not simply a place to live."
+            accent="A way to experience life."
+            delay={65}
+            direction="bottom"
+            blur={10}
+            distance={28}
+          />
+          <Reveal as="p" delay={0.15} y={20}>
+            A considered collection of exceptional private residences, selected for their setting, architecture and enduring character.
+          </Reveal>
+        </div>
+        <div className="sec-head-aside">
+          <Link className="pill-link" to="/about">
+            Read our story <i className="fa-solid fa-arrow-right" />
+          </Link>
+        </div>
       </div>
 
       <motion.div
@@ -236,10 +219,8 @@ export function About() {
   );
 }
 
-/* ───────────── Contact / CTA — 21st.dev-inspired split glass CTA card ───────────── */
+/* ───────────── Contact / CTA — wired to live REST API ───────────── */
 export function Contact() {
-  const [sent, setSent] = useState(false);
-
   return (
     <section
       className="sec contact-sec"
@@ -271,71 +252,51 @@ export function Contact() {
             <i className="fa-solid fa-clock" /> Response within 24 hours
           </span>
         </div>
+        <div className="cta-actions">
+          <Link className="pill-link" to="/contact">
+            Dedicated contact &amp; offices <i className="fa-solid fa-arrow-right" />
+          </Link>
+        </div>
       </Reveal>
 
       <Reveal delay={0.14} y={32} className="contact-form-wrap">
-        <form
-          className="contact-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSent(true);
-            e.currentTarget.reset();
-          }}
-        >
-          <div className="form-row">
-            <label>
-              Your name
-              <input required name="name" placeholder="Full name" autoComplete="name" />
-            </label>
-            <label>
-              Email address
-              <input required type="email" name="email" placeholder="name@example.com" autoComplete="email" />
-            </label>
-          </div>
-          <label>
-            Interested in
-            <select name="interest" defaultValue="">
-              <option value="" disabled>
-                Select a residence
-              </option>
-              {properties.map((x) => (
-                <option key={x.n}>{x.name}</option>
-              ))}
-              <option>General enquiry</option>
-            </select>
-          </label>
-          <label>
-            Your message
-            <textarea name="message" rows="3" placeholder="Tell us a little about your ideal residence..." />
-          </label>
-          <motion.button
-            className="btn-gold"
-            type="submit"
-            whileHover={{ y: -2, scale: 1.01 }}
-            whileTap={{ scale: 0.98 }}
-            transition={{ duration: 0.25, ease: EASE }}
-          >
-            Send enquiry <i className="fa-solid fa-arrow-right" />
-          </motion.button>
-          {sent && (
-            <p className="form-feedback" role="status">
-              Thank you. This demo form has validated your details; no message has been sent.
-            </p>
-          )}
-        </form>
+        <EnquiryForm sourcePage="home" />
       </Reveal>
     </section>
   );
 }
 
-/* ───────────── Footer — modelled on the reference video, floating over the final scroll frames ───────────── */
-export function Footer({ onNav }) {
-  const [ok, setOk] = useState(false);
-  const link = (hash, label) => (
-    <a href={hash} onClick={onNav(hash)}>
-      {label}
-    </a>
-  );
+/* ───────────── Footer — shared across every page + live newsletter REST API ───────────── */
+export function Footer() {
+  const [email, setEmail] = useState("");
+  const [status, setStatus] = useState({ type: "", text: "" });
+  const [busy, setBusy] = useState(false);
+
+  const onSubscribe = async (e) => {
+    e.preventDefault();
+    const err = validateEmail(email);
+    if (err) {
+      setStatus({ type: "error", text: err });
+      return;
+    }
+    setBusy(true);
+    setStatus({ type: "", text: "" });
+    try {
+      const res = await subscribeNewsletter(email.trim(), "footer");
+      setStatus({ type: "ok", text: res.message || "Subscribed to Aurelia private releases." });
+      setEmail("");
+    } catch (ex) {
+      setStatus({ type: "error", text: ex.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const scrollTop = (e) => {
+    e.preventDefault();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  };
 
   return (
     <footer className="site-footer" data-frame="299" data-scrim="0.1">
@@ -351,31 +312,35 @@ export function Footer({ onNav }) {
         <p className="fc-text">
           Subscribe to receive exclusive residence updates, luxury insights and private-release news.
         </p>
-        <form
-          className="fc-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setOk(true);
-            e.currentTarget.reset();
-          }}
-        >
+        <form className="fc-form" noValidate onSubmit={onSubscribe}>
           <label className="sr-only" htmlFor="nl">
             Email address
           </label>
           <div className="fc-field">
-            <input id="nl" type="email" required placeholder="Enter your email" autoComplete="email" />
+            <input
+              id="nl"
+              type="email"
+              value={email}
+              onChange={(e) => { setEmail(e.target.value); if (status.text) setStatus({ type: "", text: "" }); }}
+              placeholder="Enter your email"
+              autoComplete="email"
+            />
             <motion.button
               type="submit"
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
+              disabled={busy}
+              whileHover={busy ? undefined : { scale: 1.03 }}
+              whileTap={busy ? undefined : { scale: 0.97 }}
               transition={{ duration: 0.2 }}
             >
-              Subscribe <i className="fa-solid fa-arrow-right" />
+              {busy ? "Saving..." : <>Subscribe <i className="fa-solid fa-arrow-right" /></>}
             </motion.button>
           </div>
-          <small role={ok ? "status" : undefined}>
-            <i className="fa-solid fa-lock" />{" "}
-            {ok ? "Thank you. This demo does not store your email." : "We respect your privacy."}
+          <small
+            className={status.type === "error" ? "fc-error" : status.type === "ok" ? "fc-ok" : undefined}
+            role={status.text ? "status" : undefined}
+          >
+            <i className={`fa-solid ${status.type === "error" ? "fa-circle-exclamation" : "fa-lock"}`} />{" "}
+            {status.text || "We respect your privacy."}
           </small>
         </form>
       </Reveal>
@@ -387,54 +352,45 @@ export function Footer({ onNav }) {
             Exceptional private residences in remarkable settings, with personal service from first viewing to arrival.
           </p>
           <div className="footer-social">
-            <a href="#contact" onClick={onNav("#contact")} aria-label="Instagram">
-              <i className="fa-brands fa-instagram" />
-            </a>
-            <a href="#contact" onClick={onNav("#contact")} aria-label="LinkedIn">
-              <i className="fa-brands fa-linkedin-in" />
-            </a>
-            <a href="#contact" onClick={onNav("#contact")} aria-label="WhatsApp">
-              <i className="fa-brands fa-whatsapp" />
-            </a>
+            <Link to="/contact" aria-label="Instagram"><i className="fa-brands fa-instagram" /></Link>
+            <Link to="/contact" aria-label="LinkedIn"><i className="fa-brands fa-linkedin-in" /></Link>
+            <Link to="/contact" aria-label="WhatsApp"><i className="fa-brands fa-whatsapp" /></Link>
           </div>
         </div>
         <nav className="footer-col" aria-label="Explore">
           <span>Explore</span>
-          {link("#home", "Home")}
-          {link("#residences", "Residences")}
-          {link("#features", "Features")}
-          {link("#story", "Our story")}
+          <Link to="/">Home</Link>
+          <Link to="/residences">Residences</Link>
+          <Link to="/about">About Aurelia</Link>
+          <Link to="/services">Services</Link>
         </nav>
         <nav className="footer-col" aria-label="Services">
           <span>Services</span>
-          {link("#contact", "Private viewings")}
-          {link("#contact", "Property advisory")}
-          {link("#contact", "Owner services")}
+          <Link to="/contact?service=Private%20viewing">Private viewings</Link>
+          <Link to="/contact?service=Property%20advisory">Property advisory</Link>
+          <Link to="/contact?service=Owner%20services">Owner services</Link>
+          <Link to="/#villa-3d">3D Villa Tour</Link>
         </nav>
         <div className="footer-col">
           <span>Contact</span>
           <a href="mailto:enquiries@aurelia-estates.example">
             <i className="fa-regular fa-envelope" /> enquiries@aurelia-estates.example
           </a>
-          <a href="#contact" onClick={onNav("#contact")}>
+          <Link to="/contact">
             <i className="fa-solid fa-phone" /> Private line · by appointment
-          </a>
-          <a href="#contact" onClick={onNav("#contact")}>
+          </Link>
+          <Link to="/contact">
             <i className="fa-solid fa-location-dot" /> Coastal Collection · Worldwide
-          </a>
+          </Link>
         </div>
       </div>
 
       <div className="footer-bottom">
         <span>© 2026 Aurelia Estates. All rights reserved.</span>
         <div className="footer-legal">
-          <a href="#contact" onClick={onNav("#contact")}>
-            Privacy Policy
-          </a>
-          <a href="#contact" onClick={onNav("#contact")}>
-            Terms of Use
-          </a>
-          <a className="back-top" href="#home" onClick={onNav("#home")}>
+          <Link to="/about">Heritage</Link>
+          <Link to="/contact">Privacy &amp; Enquiries</Link>
+          <a className="back-top" href="#top" onClick={scrollTop}>
             Back to top <i className="fa-solid fa-arrow-up" />
           </a>
         </div>

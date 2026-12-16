@@ -1,63 +1,64 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion, useScroll } from "motion/react";
 import { EASE } from "./motion.jsx";
 
 const asset = (f) => `${import.meta.env.BASE_URL}${f}`;
 
-/*
-  Navigation — adapted from 21st.dev's "tubelight" navbar pattern (Motion layoutId lamp that
-  glides between items), rebuilt in the Aurelia design system (plain CSS, no Tailwind/shadcn).
-  The lamp follows the hovered item, otherwise the section currently in view (scroll-spy).
-*/
 const LINKS = [
-  { hash: "#home", label: "Home" },
-  { hash: "#residences", label: "Residences" },
-  { hash: "#story", label: "Our story" },
-  { hash: "#features", label: "Features" },
-  { hash: "#villa-3d", label: "3D Tour" }
+  { to: "/", label: "Home" },
+  { to: "/residences", label: "Residences" },
+  { to: "/about", label: "About" },
+  { to: "/#villa-3d", label: "3D Tour", hash: "#villa-3d" }
 ];
-const SERVICES = ["Private viewings", "Property advisory", "Owner services"];
-const SPY = ["#home", "#residences", "#story", "#features", "#contact", "#villa-3d"];
 
-function useActiveSection() {
-  const [active, setActive] = useState("#home");
-  useEffect(() => {
-    let raf = 0;
-    const update = () => {
-      raf = 0;
-      const line = window.innerHeight * 0.42;
-      let current = "#home";
-      SPY.forEach((h) => { const el = document.querySelector(h); if (el && el.getBoundingClientRect().top <= line) current = h; });
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = "#villa-3d";
-      setActive(current);
-    };
-    const on = () => { if (!raf) raf = requestAnimationFrame(update); };
-    update();
-    window.addEventListener("scroll", on, { passive: true });
-    window.addEventListener("resize", on);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", on); window.removeEventListener("resize", on); };
-  }, []);
-  return active;
-}
+const SERVICES = [
+  { to: "/services", label: "All bespoke services" },
+  { to: "/contact?service=Private%20viewing", label: "Private viewings" },
+  { to: "/contact?service=Property%20advisory", label: "Property advisory" },
+  { to: "/contact?service=Owner%20services", label: "Owner services" }
+];
 
-export default function Header({ onNav }) {
+export default function Header() {
   const reduce = useReducedMotion();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { scrollYProgress } = useScroll();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
   const [hovered, setHovered] = useState(null);
-  const active = useActiveSection();
   const toggleRef = useRef(null);
   const panelRef = useRef(null);
-  const lamp = hovered ?? active;
+
+  const isRouteActive = (to) => {
+    if (to === "/") return location.pathname === "/" && location.hash !== "#villa-3d";
+    if (to === "/#villa-3d") return location.pathname === "/" && location.hash === "#villa-3d";
+    if (to === "/residences") return location.pathname.startsWith("/residences");
+    return location.pathname === to;
+  };
+
+  const activeKey =
+    location.pathname.startsWith("/services")
+      ? "services"
+      : location.pathname === "/contact"
+        ? "/contact"
+        : LINKS.find((l) => isRouteActive(l.to))?.to || "/";
+
+  const lamp = hovered ?? activeKey;
 
   useEffect(() => {
-    const on = () => setScrolled(window.scrollY > 40);
+    const on = () => setScrolled(window.scrollY > 36);
     on();
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, []);
+
+  // Close menus on route change
+  useEffect(() => {
+    setMenuOpen(false);
+    setServicesOpen(false);
+  }, [location.pathname, location.search, location.hash]);
 
   /* mobile menu: lock scroll, close on Escape / desktop resize, keep focus inside */
   useEffect(() => {
@@ -78,60 +79,126 @@ export default function Header({ onNav }) {
     const onResize = () => { if (window.innerWidth > 900) setMenuOpen(false); };
     document.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
-    return () => { html.classList.remove("menu-locked"); document.removeEventListener("keydown", onKey); window.removeEventListener("resize", onResize); };
+    return () => {
+      html.classList.remove("menu-locked");
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
+    };
   }, [menuOpen]);
 
-  const go = (hash) => (e) => { setMenuOpen(false); setServicesOpen(false); onNav(hash)(e); };
+  const handleTourClick = (e) => {
+    e.preventDefault();
+    setMenuOpen(false);
+    setServicesOpen(false);
+    if (location.pathname === "/") {
+      const el = document.querySelector("#villa-3d");
+      if (el) {
+        const top = el.getBoundingClientRect().top + window.scrollY - 76;
+        window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
+      }
+      navigate("/#villa-3d", { replace: true });
+    } else {
+      navigate("/#villa-3d");
+    }
+  };
 
   return (
     <motion.header
-      className={`site-header ${scrolled ? "is-scrolled" : ""} ${menuOpen ? "menu-open" : ""}`}
+      className={`site-header ${scrolled || location.pathname !== "/" ? "is-scrolled" : ""} ${menuOpen ? "menu-open" : ""}`}
       initial={reduce ? false : { y: -90, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.9, ease: EASE, delay: 0.15 }}
+      transition={{ duration: 0.9, ease: EASE, delay: 0.1 }}
     >
       <motion.span className="scroll-progress" style={{ scaleX: scrollYProgress }} aria-hidden="true" />
-      <a className="brand" href="#home" onClick={go("#home")} aria-label="Aurelia Estates home">
+      <Link className="brand" to="/" aria-label="Aurelia Estates home">
         <img className="brand-mark" src={asset("aurelia-mark.png")} alt="" />
         <img className="brand-word" src={asset("aurelia-wordmark.png")} alt="Aurelia Estates" />
-      </a>
+      </Link>
 
       {/* desktop */}
       <nav className="main-nav" aria-label="Main navigation" onMouseLeave={() => setHovered(null)}>
         <div className="nav-track">
-          {LINKS.map((l) => (
-            <a key={l.hash} href={l.hash} onClick={go(l.hash)} onMouseEnter={() => setHovered(l.hash)} onFocus={() => setHovered(l.hash)} onBlur={() => setHovered(null)} className={active === l.hash ? "is-active" : ""} aria-current={active === l.hash ? "true" : undefined}>
-              {lamp === l.hash && (
-                <motion.span className="nav-lamp" layoutId="nav-lamp" transition={{ type: "spring", stiffness: 380, damping: 32 }}>
-                  <span className="nav-lamp-glow" />
-                </motion.span>
-              )}
-              <span className="nav-label">{l.label}</span>
-            </a>
-          ))}
-          <div className={`nav-dropdown ${servicesOpen ? "open" : ""}`} onMouseEnter={() => { setHovered("services"); setServicesOpen(true); }} onMouseLeave={() => setServicesOpen(false)}>
-            <button className="nav-dropdown-trigger" type="button" aria-expanded={servicesOpen} aria-haspopup="true" onClick={() => setServicesOpen((o) => !o)} onFocus={() => setHovered("services")}>
+          {LINKS.map((l) => {
+            const active = activeKey === l.to;
+            const commonProps = {
+              onMouseEnter: () => setHovered(l.to),
+              onFocus: () => setHovered(l.to),
+              onBlur: () => setHovered(null),
+              className: active ? "is-active" : "",
+              "aria-current": active ? "page" : undefined
+            };
+            const inner = (
+              <>
+                {lamp === l.to && (
+                  <motion.span className="nav-lamp" layoutId="nav-lamp" transition={{ type: "spring", stiffness: 380, damping: 32 }}>
+                    <span className="nav-lamp-glow" />
+                  </motion.span>
+                )}
+                <span className="nav-label">{l.label}</span>
+              </>
+            );
+            return l.hash ? (
+              <a key={l.to} href={l.to} onClick={handleTourClick} {...commonProps}>{inner}</a>
+            ) : (
+              <Link key={l.to} to={l.to} {...commonProps}>{inner}</Link>
+            );
+          })}
+
+          <div
+            className={`nav-dropdown ${servicesOpen ? "open" : ""}`}
+            onMouseEnter={() => { setHovered("services"); setServicesOpen(true); }}
+            onMouseLeave={() => setServicesOpen(false)}
+          >
+            <button
+              className={`nav-dropdown-trigger ${activeKey === "services" ? "is-active" : ""}`}
+              type="button"
+              aria-expanded={servicesOpen}
+              aria-haspopup="true"
+              aria-current={activeKey === "services" ? "page" : undefined}
+              onClick={() => navigate("/services")}
+              onFocus={() => setHovered("services")}
+              onKeyDown={(e) => { if (e.key === "Escape") setServicesOpen(false); }}
+            >
               {lamp === "services" && (
                 <motion.span className="nav-lamp" layoutId="nav-lamp" transition={{ type: "spring", stiffness: 380, damping: 32 }}>
                   <span className="nav-lamp-glow" />
                 </motion.span>
               )}
-              <span className="nav-label">Services <i className="fa-solid fa-chevron-down chevron" /></span>
+              <span className="nav-label">
+                Services <i className="fa-solid fa-chevron-down chevron" />
+              </span>
             </button>
             <AnimatePresence>
               {servicesOpen && (
-                <motion.div className="dropdown-menu" initial={{ opacity: 0, y: 10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 6, scale: 0.98 }} transition={{ duration: 0.25, ease: EASE }}>
-                  {SERVICES.map((s) => <a key={s} href="#contact" onClick={go("#contact")}>{s}</a>)}
+                <motion.div
+                  className="dropdown-menu"
+                  initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                  transition={{ duration: 0.25, ease: EASE }}
+                >
+                  {SERVICES.map((s) => (
+                    <Link key={s.to} to={s.to}>{s.label}</Link>
+                  ))}
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
         </div>
-        <a href="#contact" className={`nav-contact ${active === "#contact" ? "is-active" : ""}`} onClick={go("#contact")}>Contact <i className="fa-solid fa-arrow-right" /></a>
+        <Link to="/contact" className={`nav-contact ${location.pathname === "/contact" ? "is-active" : ""}`}>
+          Contact <i className="fa-solid fa-arrow-right" />
+        </Link>
       </nav>
 
       {/* mobile */}
-      <button ref={toggleRef} className="menu-toggle" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} aria-controls="mobile-navigation" onClick={() => setMenuOpen((o) => !o)}>
+      <button
+        ref={toggleRef}
+        className="menu-toggle"
+        aria-label={menuOpen ? "Close menu" : "Open menu"}
+        aria-expanded={menuOpen}
+        aria-controls="mobile-navigation"
+        onClick={() => setMenuOpen((o) => !o)}
+      >
         <span /><span />
       </button>
       <AnimatePresence>
@@ -148,19 +215,65 @@ export default function Header({ onNav }) {
             exit={reduce ? { opacity: 0 } : { clipPath: "circle(0% at calc(100% - 44px) 36px)" }}
             transition={{ duration: 0.65, ease: EASE }}
           >
-            <motion.nav className="mobile-links" aria-label="Mobile navigation" initial="hidden" animate="show" exit="hidden" variants={{ hidden: { transition: { staggerChildren: 0.03, staggerDirection: -1 } }, show: { transition: { staggerChildren: 0.07, delayChildren: 0.2 } } }}>
-              {[...LINKS, { hash: "#contact", label: "Contact" }].map((l, i) => (
-                <motion.a key={l.hash} href={l.hash} onClick={go(l.hash)} className={active === l.hash ? "is-active" : ""} variants={{ hidden: { opacity: 0, y: 30 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE } } }}>
-                  <small>0{i + 1}</small>{l.label}
-                </motion.a>
+            <motion.nav
+              className="mobile-links"
+              aria-label="Mobile navigation"
+              initial="hidden"
+              animate="show"
+              exit="hidden"
+              variants={{
+                hidden: { transition: { staggerChildren: 0.03, staggerDirection: -1 } },
+                show: { transition: { staggerChildren: 0.06, delayChildren: 0.15 } }
+              }}
+            >
+              {[
+                { to: "/", label: "Home" },
+                { to: "/residences", label: "Residences" },
+                { to: "/about", label: "About" },
+                { to: "/services", label: "Services" },
+                { to: "/#villa-3d", label: "3D Tour", hash: "#villa-3d" },
+                { to: "/contact", label: "Contact" }
+              ].map((l, i) => (
+                <motion.div
+                  key={l.to}
+                  variants={{
+                    hidden: { opacity: 0, y: 26 },
+                    show: { opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE } }
+                  }}
+                >
+                  {l.hash ? (
+                    <a href={l.to} onClick={handleTourClick} className={`mobile-link-row ${isRouteActive(l.to) ? "is-active" : ""}`}>
+                      <small>0{i + 1}</small>{l.label}
+                    </a>
+                  ) : (
+                    <Link to={l.to} className={`mobile-link-row ${isRouteActive(l.to) ? "is-active" : ""}`}>
+                      <small>0{i + 1}</small>{l.label}
+                    </Link>
+                  )}
+                </motion.div>
               ))}
-              <motion.div className="mobile-services" variants={{ hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE } } }}>
-                <span>Services</span>
-                {SERVICES.map((s) => <a key={s} href="#contact" onClick={go("#contact")}>{s}</a>)}
+              <motion.div
+                className="mobile-services"
+                variants={{
+                  hidden: { opacity: 0, y: 18 },
+                  show: { opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE } }
+                }}
+              >
+                <span>Direct Advisory</span>
+                {SERVICES.slice(1).map((s) => (
+                  <Link key={s.to} to={s.to}>{s.label}</Link>
+                ))}
               </motion.div>
-              <motion.a className="btn-gold mobile-cta" href="#contact" onClick={go("#contact")} variants={{ hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE } } }}>
-                Book a private viewing <i className="fa-solid fa-arrow-right" />
-              </motion.a>
+              <motion.div
+                variants={{
+                  hidden: { opacity: 0, y: 18 },
+                  show: { opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE } }
+                }}
+              >
+                <Link className="btn-gold mobile-cta" to="/contact">
+                  Book a private viewing <i className="fa-solid fa-arrow-right" />
+                </Link>
+              </motion.div>
             </motion.nav>
           </motion.div>
         )}

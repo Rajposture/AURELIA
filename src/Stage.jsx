@@ -1,4 +1,5 @@
 import React, { useRef } from "react";
+import { Link } from "react-router-dom";
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
 import BlurText from "./components/reactbits/BlurText.jsx";
 import { EASE, useShown } from "./motion.jsx";
@@ -23,10 +24,10 @@ function Beat({ p, inR, outR, className = "", as = "div", lift = 24, children, .
 }
 
 const heroCards = [
-  { n: "01", name: "The Ocean Crest", place: "Malibu Coast", frame: 75 },
-  { n: "02", name: "The Aurelia Residence", place: "Cap Ferrat", frame: 150 },
-  { n: "03", name: "The Solstice Villa", place: "Amalfi Horizon", frame: 225 },
-  { n: "04", name: "Horizon Pavilion", place: "Costa Dourada", frame: 300 }
+  { n: "01", slug: "the-ocean-crest", name: "The Ocean Crest", place: "Malibu Coast", frame: 75 },
+  { n: "02", slug: "the-aurelia-residence", name: "The Aurelia Residence", place: "Cap Ferrat", frame: 150 },
+  { n: "03", slug: "the-solstice-villa", name: "The Solstice Villa", place: "Amalfi Horizon", frame: 225 },
+  { n: "04", slug: "horizon-pavilion", name: "Horizon Pavilion", place: "Costa Dourada", frame: 300 }
 ];
 
 const features = [
@@ -178,16 +179,18 @@ export default function Stage({ onNav }) {
           <motion.div className="arrival-cards" style={{ y: cardsY }}>
             <div className="card-rail">
               {heroCards.map((c) => (
-                <motion.a key={c.n} href="#residences" onClick={onNav("#residences")} className="glass-card" whileHover={reduce ? undefined : { y: -8 }} whileTap={{ scale: 0.98 }} transition={{ type: "spring", stiffness: 300, damping: 24 }}>
-                  <img className="gc-img" src={frameUrl(c.frame - 1)} alt="" loading="lazy" decoding="async" />
-                  <span className="gc-num">{c.n}</span>
-                  <span className="gc-title">{c.name}</span>
-                  <span className="gc-place"><i className="fa-solid fa-location-dot" /> {c.place}</span>
-                  <span className="gc-icons"><i className="fa-solid fa-bed" /><i className="fa-solid fa-water-ladder" /></span>
-                </motion.a>
+                <motion.div key={c.n} whileHover={reduce ? undefined : { y: -8 }} whileTap={{ scale: 0.98 }} transition={{ type: "spring", stiffness: 300, damping: 24 }}>
+                  <Link to={`/residences/${c.slug}`} className="glass-card">
+                    <img className="gc-img" src={frameUrl(c.frame - 1)} alt="" loading="lazy" decoding="async" />
+                    <span className="gc-num">{c.n}</span>
+                    <span className="gc-title">{c.name}</span>
+                    <span className="gc-place"><i className="fa-solid fa-location-dot" /> {c.place}</span>
+                    <span className="gc-icons"><i className="fa-solid fa-bed" /><i className="fa-solid fa-water-ladder" /></span>
+                  </Link>
+                </motion.div>
               ))}
             </div>
-            <a className="pill-link" href="#residences" onClick={onNav("#residences")}>View all residences <i className="fa-solid fa-arrow-right" /></a>
+            <Link className="pill-link" to="/residences">View all residences <i className="fa-solid fa-arrow-right" /></Link>
           </motion.div>
         </motion.div>
       </div>

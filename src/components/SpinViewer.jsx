@@ -378,13 +378,14 @@ const ModelStage = memo(function ModelStage() {
           ro.disconnect();
           io.disconnect();
           controls.dispose();
-          root.traverse((o) => {
+          scene.traverse((o) => {
             o.geometry?.dispose?.();
             const m = o.material;
             if (m) (Array.isArray(m) ? m : [m]).forEach((x) => { x.map?.dispose?.(); x.dispose(); });
           });
           envTex.dispose();
           pmrem.dispose();
+          renderer.renderLists?.dispose?.();
           renderer.dispose();
           renderer.domElement.remove();
           api.current = null;
