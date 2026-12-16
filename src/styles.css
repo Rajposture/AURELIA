@@ -1122,7 +1122,7 @@ em { font-style: italic; color: var(--gold); }
 
 /* stage */
 .spin-stage {
-  --spin-h: clamp(360px, 60vh, 620px);
+  --spin-h: clamp(380px, 64vh, 660px);
   position: relative;
   width: 100%;
   height: var(--spin-h);
@@ -1132,17 +1132,40 @@ em { font-style: italic; color: var(--gold); }
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .spin-stage.is-model {
-  background:
-    radial-gradient(ellipse 60% 55% at 50% 42%, #ffffff 0%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(180deg, #fbfbfa 0%, #f1f2f4 100%);
+  background: radial-gradient(ellipse 58% 52% at 50% 58%, rgba(212, 175, 106, 0.08), transparent 72%);
 }
 .spin-stage.is-orbit { background: #0d0e0c; }
 .spin-stage.is-dragging { cursor: grabbing; }
 .spin-stage:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+
+.spin-canvas-host { position: absolute; inset: 0; }
+.spin-canvas { display: block; width: 100%; height: 100%; outline: none; }
+.spin-fallback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.spin-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  grid-auto-flow: column;
+  gap: 12px;
+  align-items: center;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+  pointer-events: none;
+}
+.spin-loading-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--gold);
+  animation: pin-pulse 1.4s ease-out infinite;
+}
 
 /* HUD */
 .spin-hud-top {
@@ -1167,54 +1190,29 @@ em { font-style: italic; color: var(--gold); }
   letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
   color: rgba(241, 236, 226, 0.94);
-  background: rgba(16, 17, 15, 0.72);
+  background: rgba(16, 17, 15, 0.66);
   border: 1px solid rgba(255, 255, 255, 0.14);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
 .spin-badge svg { color: var(--gold); }
 .spin-badge-sep { width: 1px; height: 11px; background: rgba(255, 255, 255, 0.28); }
+.spin-stage.has-interacted .spin-badge { opacity: 0.55; }
 
-/* model */
-.spin-viewport {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  transform-style: preserve-3d;
-  transition: transform 0.06s linear;
-  will-change: transform;
-}
-.spin-stage.is-dragging .spin-viewport { transition: none; }
-.spin-model-wrap {
-  position: relative;
-  width: min(94%, calc(var(--spin-h) * 1.34));
-  aspect-ratio: 3 / 2;
-  transform-style: preserve-3d;
-}
-.spin-model-wrap img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  pointer-events: none;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%), linear-gradient(180deg, transparent 0, #000 10%, #000 90%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%), linear-gradient(180deg, transparent 0, #000 10%, #000 90%, transparent 100%);
-  mask-composite: intersect;
-}
 .spin-orbit-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   pointer-events: none;
+  transition: transform 0.2s var(--ease);
 }
 
-/* pins */
+/* pins (positioned from the 3D scene each frame) */
+.spin-pins { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .spin-pin {
   position: absolute;
-  z-index: 5;
-  transform: translate3d(-50%, -50%, 36px);
+  left: 0;
+  top: 0;
   width: 36px;
   height: 36px;
   padding: 0;
@@ -1224,12 +1222,15 @@ em { font-style: italic; color: var(--gold); }
   cursor: pointer;
   display: grid;
   place-items: center;
+  opacity: 0;
+  transition: opacity 0.25s;
+  will-change: transform;
 }
 .spin-pin-pulse {
   position: absolute;
   inset: 3px;
   border-radius: 50%;
-  border: 1px solid rgba(180, 143, 78, 0.85);
+  border: 1px solid rgba(212, 175, 106, 0.85);
   animation: pin-pulse 2.4s ease-out infinite;
 }
 @keyframes pin-pulse {
@@ -1246,18 +1247,14 @@ em { font-style: italic; color: var(--gold); }
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--gold);
-  background: var(--ink);
-  border: 1.5px solid var(--gold);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 8px 18px rgba(16, 17, 15, 0.3);
-  transition: transform 0.25s var(--ease), background 0.25s, color 0.25s;
+  color: var(--ink);
+  background: var(--gold);
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+  transition: transform 0.25s var(--ease), background 0.25s;
 }
 .spin-pin:hover .spin-pin-dot { transform: scale(1.12); }
-.spin-pin.is-active .spin-pin-dot {
-  transform: scale(1.18);
-  background: var(--gold);
-  color: var(--ink);
-}
+.spin-pin.is-active .spin-pin-dot { transform: scale(1.18); background: #fff; }
 .spin-pin:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 /* note card */
@@ -1275,7 +1272,7 @@ em { font-style: italic; color: var(--gold); }
   z-index: 6;
   left: 18px;
   bottom: 18px;
-  width: min(330px, 40%);
+  width: min(300px, 32%);
 }
 .spin-note-head {
   display: flex;
@@ -1346,68 +1343,6 @@ em { font-style: italic; color: var(--gold); }
 .spin-controls button:hover:not(:disabled) { background: var(--gold); color: var(--ink); }
 .spin-controls button:disabled { opacity: 0.3; cursor: not-allowed; }
 .spin-controls button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
-
-/* rotation scrubber */
-.spin-scrubber {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 16px;
-  padding: 0 6px;
-}
-.spin-scrubber-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.spin-scrubber-value {
-  min-width: 78px;
-  text-align: right;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ivory);
-}
-.spin-scrubber input[type="range"] {
-  --p: 50%;
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  height: 22px;
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.spin-scrubber input[type="range"]::-webkit-slider-runnable-track {
-  height: 3px;
-  border-radius: 3px;
-  background: linear-gradient(90deg, var(--gold) var(--p), rgba(241, 236, 226, 0.22) var(--p));
-}
-.spin-scrubber input[type="range"]::-moz-range-track {
-  height: 3px;
-  border-radius: 3px;
-  background: linear-gradient(90deg, var(--gold) var(--p), rgba(241, 236, 226, 0.22) var(--p));
-}
-.spin-scrubber input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-top: -6.5px;
-  border-radius: 50%;
-  background: var(--ivory);
-  border: 3px solid var(--gold);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-}
-.spin-scrubber input[type="range"]::-moz-range-thumb {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--ivory);
-  border: 3px solid var(--gold);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-}
-.spin-scrubber input[type="range"]:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 6px; }
 
 /* phones & tablets */
 .spin-mobile-notes { display: none; gap: 10px; }
@@ -1675,10 +1610,9 @@ em { font-style: italic; color: var(--gold); }
 
   .contact-sec { grid-template-columns: 1fr; }
 
-  .spin-stage { --spin-h: 360px; }
+  .spin-stage { --spin-h: 400px; }
   .spin-note.desktop-only { display: none; }
   .spin-mobile-notes { display: grid; }
-  .spin-scrubber { gap: 12px; }
 }
 
 @media (max-width: 640px) {
@@ -1706,9 +1640,7 @@ em { font-style: italic; color: var(--gold); }
 }
 
 @media (max-width: 440px) {
-  .spin-stage { --spin-h: 300px; }
-  .spin-scrubber-label { display: none; }
-  .spin-scrubber { grid-template-columns: 1fr auto; }
+  .spin-stage { --spin-h: 360px; }
   .depth-text { font-size: 11px; line-height: 1.5; max-width: 100%; }
   .arrival-social { display: none; }
   .glass-card { flex: 0 0 78%; }

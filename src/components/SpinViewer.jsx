@@ -7,43 +7,33 @@ import { frameUrl } from "../stage.js";
 
 const asset = (f) => `${import.meta.env.BASE_URL}${f}`;
 
-/* Orbit uses frames 92–160 of the exterior flythrough */
+/* Orbit mode uses frames 92–160 of the exterior flythrough */
 const ORBIT_START = 92;
 const ORBIT_END = 160;
 const ORBIT_COUNT = ORBIT_END - ORBIT_START + 1;
-const MODEL_LIMIT = 28; // degrees of yaw either side in model mode
-const ZOOM_MIN = 1;
-const ZOOM_MAX = 2.4;
 
+/* Pin positions live in the 3D model (see villaModel.js → anchors) */
 const PINS = [
   {
     id: "sky-terrace",
-    x: 47,
-    y: 26,
     label: "01",
     title: "Rooftop Sky Terrace",
     detail: "Cantilevered sun deck with private plunge pool and 270° horizon sightlines."
   },
   {
     id: "living-pavilion",
-    x: 54,
-    y: 48,
     label: "02",
     title: "Glass Living Pavilion",
     detail: "Floor-to-ceiling retractable glazing linking teak decks to the double-height salon."
   },
   {
     id: "infinity-pool",
-    x: 37,
-    y: 66,
     label: "03",
     title: "Cliffside Infinity Pool",
     detail: "22-meter cantilevered lap pool suspended above coastal boulders and private stairs."
   },
   {
     id: "arrival-deck",
-    x: 68,
-    y: 72,
     label: "04",
     title: "Timber Arrival Pier",
     detail: "Sheltered lower-level entrance framed by coastal palms and natural stone."
@@ -85,119 +75,445 @@ const IconOrbit = (p) => (
 );
 const IconDrag = (p) => (
   <Svg {...p}>
-    <path d="M4 12h16M7 8l-3 4 3 4M17 8l3 4-3 4" />
+    <path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5" />
   </Svg>
 );
-const IconPlus = (p) => (
-  <Svg {...p}>
-    <path d="M12 5v14M5 12h14" />
-  </Svg>
-);
-const IconMinus = (p) => (
-  <Svg {...p}>
-    <path d="M5 12h14" />
-  </Svg>
-);
+const IconPlus = (p) => (<Svg {...p}><path d="M12 5v14M5 12h14" /></Svg>);
+const IconMinus = (p) => (<Svg {...p}><path d="M5 12h14" /></Svg>);
 const IconReset = (p) => (
   <Svg {...p}>
     <path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5" />
     <path d="M4 4v4.5h4.5" />
   </Svg>
 );
-const IconClose = (p) => (
-  <Svg {...p}>
-    <path d="M6 6l12 12M18 6L6 18" />
-  </Svg>
-);
+const IconClose = (p) => (<Svg {...p}><path d="M6 6l12 12M18 6L6 18" /></Svg>);
 
-/* ───────── interactive stage (kept separate so angle updates never re-render the heading) ───────── */
-const SpinStage = memo(function SpinStage({ mode }) {
+/* ───────── shared UI pieces ───────── */
+function NoteCard({ pin, onClose, reduce }) {
+  return (
+    <AnimatePresence mode="wait">
+      {pin && (
+        <motion.div
+          key={pin.id}
+          className="spin-note desktop-only"
+          initial={reduce ? false : { opacity: 0, y: 10, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 6, scale: 0.99 }}
+          transition={{ duration: 0.26, ease: EASE }}
+        >
+          <div className="spin-note-head">
+            <span>{pin.label} · Architectural note</span>
+            <button type="button" aria-label="Close note" onClick={onClose}>
+              <IconClose size={12} />
+            </button>
+          </div>
+          <h3>{pin.title}</h3>
+          <p>{pin.detail}</p>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function PinPills({ activePin, onSelect, currentPin }) {
+  return (
+    <div className="spin-mobile-notes">
+      <div className="spin-pin-pills" role="tablist" aria-label="Villa highlights">
+        {PINS.map((pin) => (
+          <button
+            key={pin.id}
+            type="button"
+            role="tab"
+            aria-selected={activePin === pin.id}
+            className={activePin === pin.id ? "is-active" : ""}
+            onClick={() => onSelect(pin.id)}
+          >
+            <span>{pin.label}</span> {pin.title}
+          </button>
+        ))}
+      </div>
+      {currentPin && (
+        <div className="spin-note mobile-note">
+          <h3>{currentPin.title}</h3>
+          <p>{currentPin.detail}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ───────── true 3D model stage (WebGL) ───────── */
+const ModelStage = memo(function ModelStage() {
   const reduce = useReducedMotion();
-  const isModel = mode === "model";
-
-  const [angle, setAngle] = useState(0);
-  const [zoom, setZoom] = useState(1);
-  const [activePin, setActivePin] = useState("infinity-pool");
-  const [dragging, setDragging] = useState(false);
-
   const stageRef = useRef(null);
-  const inView = useRef(false);
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
+  const hostRef = useRef(null);
+  const pinEls = useRef({});
+  const angleEl = useRef(null);
+  const zoomEl = useRef(null);
+  const api = useRef(null);
 
-  const st = useRef({
-    down: false,
-    lastX: 0,
-    lastT: 0,
-    vel: 0, // degrees per millisecond
-    angle: 0,
-    raf: 0,
-    hint: true
-  });
-
+  const [status, setStatus] = useState("loading"); // loading | ready | fallback
+  const [activePin, setActivePin] = useState("infinity-pool");
   const currentPin = PINS.find((p) => p.id === activePin) ?? null;
-  const startAngle = isModel ? 0 : 180;
 
-  const stopMotion = useCallback(() => {
-    cancelAnimationFrame(st.current.raf);
-    st.current.raf = 0;
-    st.current.vel = 0;
+  useEffect(() => {
+    let disposed = false;
+    let cleanup = () => {};
+
+    (async () => {
+      try {
+        const [THREE, { OrbitControls }, { RoomEnvironment }, { buildVillaModel }] = await Promise.all([
+          import("three"),
+          import("three/addons/controls/OrbitControls.js"),
+          import("three/addons/environments/RoomEnvironment.js"),
+          import("./villaModel.js")
+        ]);
+        if (disposed) return;
+
+        const host = hostRef.current;
+        const stage = stageRef.current;
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFShadowMap;
+        host.appendChild(renderer.domElement);
+        renderer.domElement.className = "spin-canvas";
+
+        const scene = new THREE.Scene();
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        scene.environment = envTex;
+        scene.environmentIntensity = 0.32;
+
+        /* lighting */
+        scene.add(new THREE.HemisphereLight(0xdde8ff, 0x3b342a, 0.55));
+        const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+        sun.position.set(22, 34, 18);
+        sun.castShadow = true;
+        sun.shadow.mapSize.set(2048, 2048);
+        const sc = sun.shadow.camera;
+        sc.left = -26; sc.right = 26; sc.top = 26; sc.bottom = -26; sc.near = 5; sc.far = 100;
+        sun.shadow.bias = -0.0004;
+        sun.shadow.normalBias = 0.05;
+        scene.add(sun);
+        const rim = new THREE.DirectionalLight(0xd4af6a, 1.1);
+        rim.position.set(-24, 12, -22);
+        scene.add(rim);
+
+        /* model */
+        const { root, anchors, occluders } = buildVillaModel();
+        scene.add(root);
+
+        /* shadow catcher + turntable rings */
+        const floor = new THREE.Mesh(new THREE.CircleGeometry(70, 64), new THREE.ShadowMaterial({ opacity: 0.38 }));
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = -0.02;
+        floor.receiveShadow = true;
+        scene.add(floor);
+        [[21, 0.05, 0.5], [27, 0.04, 0.22], [34, 0.03, 0.1]].forEach(([r, w, o]) => {
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(r, r + w, 128),
+            new THREE.MeshBasicMaterial({ color: 0xd4af6a, transparent: true, opacity: o, depthWrite: false })
+          );
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.y = 0.01;
+          scene.add(ring);
+        });
+
+        /* camera + controls */
+        const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 400);
+        const target = new THREE.Vector3(0, 4.2, 0.8);
+        const home = { az: 0.62, pol: 1.08, dist: 46 };
+        const sph = new THREE.Spherical();
+        const place = () => {
+          camera.position.setFromSpherical(sph).add(target);
+          camera.lookAt(target);
+        };
+        sph.set(home.dist, home.pol, home.az);
+        place();
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.target.copy(target);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.075;
+        controls.rotateSpeed = 0.8;
+        controls.enablePan = false;
+        controls.enableZoom = false; // zoom with the buttons so the page keeps scrolling
+        controls.minPolarAngle = 0.2;
+        controls.maxPolarAngle = 1.52;
+        controls.autoRotate = !reduce;
+        controls.autoRotateSpeed = 0.9;
+        if (window.matchMedia("(pointer: coarse)").matches) renderer.domElement.style.touchAction = "pan-y";
+        controls.update();
+
+        const MIN_D = 24;
+        const MAX_D = 84;
+
+        /* smooth camera moves (reset / zoom / focus a pin) */
+        let tween = null;
+        const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+        const flyTo = (to, dur = 800) => {
+          sph.setFromVector3(camera.position.clone().sub(controls.target));
+          const from = { az: sph.theta, pol: sph.phi, dist: sph.radius };
+          const next = { az: to.az ?? from.az, pol: to.pol ?? from.pol, dist: clamp(to.dist ?? from.dist, MIN_D, MAX_D) };
+          const d = next.az - from.az;
+          next.az = from.az + Math.atan2(Math.sin(d), Math.cos(d));
+          tween = { from, to: next, t0: performance.now(), dur };
+          controls.autoRotate = false;
+        };
+
+        let idleTimer = 0;
+        const stageEl = stage;
+        controls.addEventListener("start", () => {
+          tween = null;
+          controls.autoRotate = false;
+          clearTimeout(idleTimer);
+          stageEl.classList.add("is-dragging");
+          stageEl.classList.add("has-interacted");
+        });
+        controls.addEventListener("end", () => {
+          stageEl.classList.remove("is-dragging");
+          if (!reduce) idleTimer = window.setTimeout(() => { controls.autoRotate = true; }, 6000);
+        });
+
+        /* pins */
+        const anchorList = PINS.map((p) => ({ id: p.id, pos: anchors[p.id], el: () => pinEls.current[p.id] }));
+        const ray = new THREE.Raycaster();
+        const v = new THREE.Vector3();
+        const dir = new THREE.Vector3();
+        const hidden = {};
+        let frame = 0;
+        let w = 1;
+        let h = 1;
+
+        const updatePins = (checkOcclusion) => {
+          anchorList.forEach(({ id, pos, el }) => {
+            const node = el();
+            if (!node) return;
+            v.copy(pos).project(camera);
+            const x = (v.x * 0.5 + 0.5) * w;
+            const y = (-v.y * 0.5 + 0.5) * h;
+            if (checkOcclusion) {
+              dir.copy(pos).sub(camera.position);
+              const dist = dir.length();
+              ray.set(camera.position, dir.normalize());
+              const hit = ray.intersectObjects(occluders, false)[0];
+              hidden[id] = Boolean(hit && hit.distance < dist - 0.9);
+            }
+            const off = hidden[id] || v.z > 1;
+            node.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+            node.style.opacity = off ? "0" : "1";
+            node.style.pointerEvents = off ? "none" : "auto";
+          });
+        };
+
+        /* sizing */
+        const resize = () => {
+          w = Math.max(1, host.clientWidth);
+          h = Math.max(1, host.clientHeight);
+          renderer.setSize(w, h, false);
+          camera.aspect = w / h;
+          // keep the same horizontal field of view on narrow stages so the villa is never cropped
+          camera.fov = camera.aspect < 1.6 ? (2 * Math.atan(Math.tan((24.5 * Math.PI) / 180) / camera.aspect) * 180) / Math.PI : 32;
+          camera.updateProjectionMatrix();
+        };
+        resize();
+        const ro = new ResizeObserver(resize);
+        ro.observe(host);
+
+        /* render loop — paused when off screen or the tab is hidden */
+        let visible = true;
+        const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
+        io.observe(stage);
+        let raf = 0;
+        const tick = () => {
+          raf = requestAnimationFrame(tick);
+          if (!visible || document.hidden) return;
+          if (tween) {
+            const k = Math.min(1, (performance.now() - tween.t0) / tween.dur);
+            const e = ease(k);
+            sph.set(
+              tween.from.dist + (tween.to.dist - tween.from.dist) * e,
+              tween.from.pol + (tween.to.pol - tween.from.pol) * e,
+              tween.from.az + (tween.to.az - tween.from.az) * e
+            );
+            place();
+            if (k >= 1) tween = null;
+          }
+          controls.update();
+          frame += 1;
+          updatePins(frame % 4 === 0);
+          if (angleEl.current) {
+            angleEl.current.textContent = `${Math.round(wrap360((controls.getAzimuthalAngle() * 180) / Math.PI))}°`;
+          }
+          if (zoomEl.current) {
+            zoomEl.current.textContent = `${(home.dist / camera.position.distanceTo(controls.target)).toFixed(2)}×`;
+          }
+          renderer.render(scene, camera);
+        };
+        tick();
+        updatePins(true);
+
+        api.current = {
+          reset: () => flyTo(home, 900),
+          zoom: (factor) => flyTo({ dist: camera.position.distanceTo(controls.target) * factor }, 380),
+          nudge: (deg) => {
+            sph.setFromVector3(camera.position.clone().sub(controls.target));
+            flyTo({ az: sph.theta + (deg * Math.PI) / 180 }, 320);
+          },
+          focus: (id) => {
+            const a = anchors[id];
+            if (a) flyTo({ az: Math.atan2(a.x - target.x, a.z - target.z) }, 900);
+          }
+        };
+
+        setStatus("ready");
+
+        cleanup = () => {
+          cancelAnimationFrame(raf);
+          clearTimeout(idleTimer);
+          ro.disconnect();
+          io.disconnect();
+          controls.dispose();
+          root.traverse((o) => {
+            o.geometry?.dispose?.();
+            const m = o.material;
+            if (m) (Array.isArray(m) ? m : [m]).forEach((x) => { x.map?.dispose?.(); x.dispose(); });
+          });
+          envTex.dispose();
+          pmrem.dispose();
+          renderer.dispose();
+          renderer.domElement.remove();
+          api.current = null;
+        };
+        if (disposed) cleanup();
+      } catch (err) {
+        console.warn("3D viewer unavailable, showing the static model instead.", err);
+        if (!disposed) setStatus("fallback");
+      }
+    })();
+
+    return () => {
+      disposed = true;
+      cleanup();
+    };
+  }, [reduce]);
+
+  const selectPin = useCallback((id) => {
+    setActivePin((cur) => (cur === id ? null : id));
+    api.current?.focus(id);
   }, []);
 
-  const commit = useCallback((next) => {
-    st.current.angle = next;
-    setAngle(next);
-  }, []);
+  const onKeyDown = (e) => {
+    const a = api.current;
+    if (!a) return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); a.nudge(-18); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); a.nudge(18); }
+    else if (e.key === "+" || e.key === "=") { e.preventDefault(); a.zoom(0.8); }
+    else if (e.key === "-") { e.preventDefault(); a.zoom(1.25); }
+    else if (e.key === "0") { e.preventDefault(); a.reset(); }
+    else if (e.key === "Escape") setActivePin(null);
+  };
 
-  /* reset whenever the mode changes */
-  useEffect(() => {
-    stopMotion();
-    st.current.hint = true;
-    commit(startAngle);
-    setZoom(1);
-  }, [mode, startAngle, stopMotion, commit]);
+  return (
+    <>
+      <div
+        ref={stageRef}
+        className="spin-stage is-model"
+        tabIndex={0}
+        role="application"
+        aria-label="Interactive 3D villa. Drag to rotate in any direction, arrow keys to turn, plus and minus to zoom, zero to reset."
+        onKeyDown={onKeyDown}
+      >
+        <div ref={hostRef} className="spin-canvas-host" />
 
-  /* only animate while the viewer is on screen */
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") {
-      inView.current = true;
-      return undefined;
-    }
-    const io = new IntersectionObserver(([entry]) => {
-      inView.current = entry.isIntersecting;
-    });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+        {status === "fallback" && (
+          <img className="spin-fallback" src={asset("villa-3d-model.jpg")} alt="Aurelia Estates villa model" draggable={false} />
+        )}
+        {status === "loading" && (
+          <div className="spin-loading" role="status">
+            <span className="spin-loading-dot" /> Preparing 3D model
+          </div>
+        )}
 
-  /* warm the orbit frames the first time orbit mode is opened */
+        {status === "ready" && (
+          <div className="spin-pins">
+            {PINS.map((pin) => (
+              <button
+                key={pin.id}
+                ref={(el) => { pinEls.current[pin.id] = el; }}
+                type="button"
+                className={`spin-pin ${activePin === pin.id ? "is-active" : ""}`}
+                aria-label={`${pin.title}. ${pin.detail}`}
+                aria-pressed={activePin === pin.id}
+                onClick={() => selectPin(pin.id)}
+              >
+                <span className="spin-pin-pulse" aria-hidden="true" />
+                <span className="spin-pin-dot">{pin.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="spin-hud-top">
+          <span className="spin-badge">
+            <IconDrag size={14} /> Drag to rotate
+            <span className="spin-badge-sep" aria-hidden="true" />
+            Use + / − to zoom
+          </span>
+          <span className="spin-angle">
+            <span ref={angleEl}>0°</span>
+            <span className="spin-badge-sep" aria-hidden="true" />
+            <span ref={zoomEl}>1.00×</span>
+          </span>
+        </div>
+
+        <NoteCard pin={status === "ready" ? currentPin : null} onClose={() => setActivePin(null)} reduce={reduce} />
+
+        <div className="spin-controls" role="group" aria-label="View controls">
+          <button type="button" aria-label="Zoom out" onClick={() => api.current?.zoom(1.25)}>
+            <IconMinus size={15} />
+          </button>
+          <button type="button" aria-label="Reset view" onClick={() => api.current?.reset()}>
+            <IconReset size={15} />
+          </button>
+          <button type="button" aria-label="Zoom in" onClick={() => api.current?.zoom(0.8)}>
+            <IconPlus size={15} />
+          </button>
+        </div>
+      </div>
+
+      <PinPills activePin={activePin} currentPin={currentPin} onSelect={selectPin} />
+    </>
+  );
+});
+
+/* ───────── 360° photographic orbit ───────── */
+const OrbitStage = memo(function OrbitStage() {
+  const reduce = useReducedMotion();
+  const [angle, setAngle] = useState(180);
+  const [zoom, setZoom] = useState(1);
+  const [dragging, setDragging] = useState(false);
+  const st = useRef({ down: false, lastX: 0, lastT: 0, vel: 0, angle: 180, raf: 0 });
+
   useEffect(() => {
-    if (isModel) return;
     for (let i = ORBIT_START; i <= ORBIT_END; i += 1) {
       const img = new Image();
       img.decoding = "async";
       img.src = frameUrl(i);
     }
-  }, [isModel]);
+    return () => cancelAnimationFrame(st.current.raf);
+  }, []);
 
-  /* gentle sway that invites the first drag, stops on any interaction */
-  useEffect(() => {
-    if (!isModel || reduce) return undefined;
-    let raf = 0;
-    const tick = (t) => {
-      if (!st.current.hint) return;
-      if (inView.current) commit(7 * Math.sin(t / 1250));
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [isModel, reduce, commit]);
+  const commit = (v) => {
+    st.current.angle = v;
+    setAngle(v);
+  };
 
-  useEffect(() => () => cancelAnimationFrame(st.current.raf), []);
-
-  /* inertia, frame-rate independent */
-  const startMomentum = useCallback(() => {
+  const momentum = () => {
     const s = st.current;
     if (s.raf || reduce) return;
     let prev = performance.now();
@@ -206,263 +522,97 @@ const SpinStage = memo(function SpinStage({ mode }) {
       if (s.down) return;
       const dt = Math.min(32, now - prev);
       prev = now;
-      if (Math.abs(s.vel) < 0.004) {
-        s.vel = 0;
-        return;
-      }
-      let next = s.angle + s.vel * dt;
+      if (Math.abs(s.vel) < 0.004) return;
+      commit(wrap360(s.angle + s.vel * dt));
       s.vel *= Math.exp(-dt / 320);
-      if (modeRef.current === "model") {
-        if (next > MODEL_LIMIT) { next = MODEL_LIMIT; s.vel *= -0.3; }
-        if (next < -MODEL_LIMIT) { next = -MODEL_LIMIT; s.vel *= -0.3; }
-      } else {
-        next = wrap360(next);
-      }
-      commit(next);
       s.raf = requestAnimationFrame(step);
     };
     s.raf = requestAnimationFrame(step);
-  }, [reduce, commit]);
+  };
 
-  const onPointerDown = (e) => {
+  const down = (e) => {
     if (e.target.closest("button")) return;
     const s = st.current;
-    stopMotion();
-    s.hint = false;
+    cancelAnimationFrame(s.raf);
+    s.raf = 0;
     s.down = true;
     s.lastX = e.clientX;
     s.lastT = performance.now();
+    s.vel = 0;
     setDragging(true);
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
-
-  const onPointerMove = (e) => {
+  const move = (e) => {
     const s = st.current;
     if (!s.down) return;
     const now = performance.now();
-    const dx = e.clientX - s.lastX;
-    const dt = Math.max(1, now - s.lastT);
-    const gain = modeRef.current === "model" ? 0.2 : 0.42; // degrees per px
-    const delta = dx * gain;
-    s.vel = s.vel * 0.55 + (delta / dt) * 0.45;
+    const delta = (e.clientX - s.lastX) * 0.42;
+    s.vel = s.vel * 0.55 + (delta / Math.max(1, now - s.lastT)) * 0.45;
     s.lastX = e.clientX;
     s.lastT = now;
-    commit(
-      modeRef.current === "model"
-        ? clamp(s.angle + delta, -MODEL_LIMIT, MODEL_LIMIT)
-        : wrap360(s.angle + delta)
-    );
+    commit(wrap360(s.angle + delta));
   };
-
-  const onPointerUp = () => {
+  const up = () => {
     const s = st.current;
     if (!s.down) return;
     s.down = false;
     setDragging(false);
-    if (performance.now() - s.lastT > 90) s.vel = 0; // held still before release
-    startMomentum();
+    if (performance.now() - s.lastT > 90) s.vel = 0;
+    momentum();
   };
 
-  const adjustZoom = (delta) =>
-    setZoom((z) => clamp(Number((z + delta).toFixed(2)), ZOOM_MIN, ZOOM_MAX));
-
-  const resetView = () => {
-    stopMotion();
-    st.current.hint = false;
-    commit(startAngle);
-    setZoom(1);
-  };
-
-  const nudge = (deg) => {
-    stopMotion();
-    st.current.hint = false;
-    commit(
-      isModel
-        ? clamp(st.current.angle + deg, -MODEL_LIMIT, MODEL_LIMIT)
-        : wrap360(st.current.angle + deg * 2)
-    );
-  };
-
-  const onKeyDown = (e) => {
-    if (e.key === "ArrowLeft") { e.preventDefault(); nudge(-5); }
-    else if (e.key === "ArrowRight") { e.preventDefault(); nudge(5); }
-    else if (e.key === "+" || e.key === "=") { e.preventDefault(); adjustZoom(0.25); }
-    else if (e.key === "-") { e.preventDefault(); adjustZoom(-0.25); }
-    else if (e.key === "0") { e.preventDefault(); resetView(); }
-    else if (e.key === "Escape") setActivePin(null);
-  };
-
-  const onScrub = (e) => {
-    stopMotion();
-    st.current.hint = false;
-    commit(Number(e.target.value));
-  };
-
-  /* derived view values */
-  const orbitFrame = clamp(
-    ORBIT_START + Math.round((angle / 360) * (ORBIT_COUNT - 1)),
-    ORBIT_START,
-    ORBIT_END
-  );
-  const yaw = isModel ? angle * 0.92 : 0;
-  const pitch = isModel ? -Math.abs(angle) * 0.06 : 0;
-  const scrubMin = isModel ? -MODEL_LIMIT : 0;
-  const scrubMax = isModel ? MODEL_LIMIT : 359;
-  const scrubPct = ((angle - scrubMin) / (scrubMax - scrubMin)) * 100;
-  const readout = isModel
-    ? `${angle > 0 ? "+" : ""}${angle.toFixed(0)}°`
-    : `${Math.round(angle)}° / 360°`;
+  const frame = clamp(ORBIT_START + Math.round((angle / 360) * (ORBIT_COUNT - 1)), ORBIT_START, ORBIT_END);
+  const adjust = (d) => setZoom((z) => clamp(Number((z + d).toFixed(2)), 1, 2.4));
 
   return (
-    <>
-      <div
-        ref={stageRef}
-        className={`spin-stage ${isModel ? "is-model" : "is-orbit"} ${dragging ? "is-dragging" : ""}`}
-        tabIndex={0}
-        role="application"
-        aria-label="Interactive villa viewer. Drag horizontally or use the arrow keys to rotate, plus and minus to zoom, zero to reset."
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onDoubleClick={() => setZoom((z) => (z > 1.1 ? 1 : 1.75))}
-        onKeyDown={onKeyDown}
-      >
-        <div className="spin-hud-top">
-          <span className="spin-badge">
-            <IconDrag size={14} /> Drag to rotate
-            <span className="spin-badge-sep" aria-hidden="true" />
-            Double-click to zoom
-          </span>
-          <span className="spin-angle" aria-live="off">
-            {readout}
-            <span className="spin-badge-sep" aria-hidden="true" />
-            {zoom.toFixed(2)}×
-          </span>
-        </div>
-
-        <div
-          className="spin-viewport"
-          style={{
-            transform: `perspective(1400px) scale(${zoom}) rotateX(${pitch}deg) rotateY(${yaw}deg)`
-          }}
-        >
-          {isModel ? (
-            <div className="spin-model-wrap">
-              <img
-                src={asset("villa-3d-model.jpg")}
-                alt="Aurelia Estates isometric villa model"
-                draggable={false}
-              />
-              {PINS.map((pin) => {
-                const selected = activePin === pin.id;
-                return (
-                  <button
-                    key={pin.id}
-                    type="button"
-                    className={`spin-pin ${selected ? "is-active" : ""}`}
-                    style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
-                    aria-label={`${pin.title}. ${pin.detail}`}
-                    aria-pressed={selected}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      st.current.hint = false;
-                      setActivePin(selected ? null : pin.id);
-                    }}
-                  >
-                    <span className="spin-pin-pulse" aria-hidden="true" />
-                    <span className="spin-pin-dot">{pin.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <img
-              className="spin-orbit-img"
-              src={frameUrl(orbitFrame)}
-              alt="Aurelia Estates 360 degree exterior orbit"
-              draggable={false}
-            />
-          )}
-        </div>
-
-        <AnimatePresence mode="wait">
-          {isModel && currentPin && (
-            <motion.div
-              key={currentPin.id}
-              className="spin-note desktop-only"
-              initial={reduce ? false : { opacity: 0, y: 10, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 6, scale: 0.99 }}
-              transition={{ duration: 0.26, ease: EASE }}
-            >
-              <div className="spin-note-head">
-                <span>{currentPin.label} · Architectural note</span>
-                <button type="button" aria-label="Close note" onClick={() => setActivePin(null)}>
-                  <IconClose size={12} />
-                </button>
-              </div>
-              <h3>{currentPin.title}</h3>
-              <p>{currentPin.detail}</p>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <div className="spin-controls" role="group" aria-label="View controls">
-          <button type="button" aria-label="Zoom out" onClick={() => adjustZoom(-0.25)} disabled={zoom <= ZOOM_MIN}>
-            <IconMinus size={15} />
-          </button>
-          <button type="button" aria-label="Reset view" onClick={resetView}>
-            <IconReset size={15} />
-          </button>
-          <button type="button" aria-label="Zoom in" onClick={() => adjustZoom(0.25)} disabled={zoom >= ZOOM_MAX}>
-            <IconPlus size={15} />
-          </button>
-        </div>
+    <div
+      className={`spin-stage is-orbit ${dragging ? "is-dragging" : ""}`}
+      tabIndex={0}
+      role="application"
+      aria-label="360 degree estate orbit. Drag horizontally or use the arrow keys to rotate."
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onDoubleClick={() => setZoom((z) => (z > 1.1 ? 1 : 1.75))}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") { e.preventDefault(); commit(wrap360(st.current.angle - 12)); }
+        else if (e.key === "ArrowRight") { e.preventDefault(); commit(wrap360(st.current.angle + 12)); }
+        else if (e.key === "+" || e.key === "=") adjust(0.25);
+        else if (e.key === "-") adjust(-0.25);
+      }}
+    >
+      <img
+        className="spin-orbit-img"
+        src={frameUrl(frame)}
+        alt="Aurelia Estates 360 degree exterior orbit"
+        draggable={false}
+        style={{ transform: `scale(${zoom})` }}
+      />
+      <div className="spin-hud-top">
+        <span className="spin-badge">
+          <IconDrag size={14} /> Drag to rotate
+          <span className="spin-badge-sep" aria-hidden="true" />
+          Double-click to zoom
+        </span>
+        <span className="spin-angle">
+          {Math.round(angle)}° / 360°
+          <span className="spin-badge-sep" aria-hidden="true" />
+          {zoom.toFixed(2)}×
+        </span>
       </div>
-
-      {/* rotation scrubber */}
-      <div className="spin-scrubber">
-        <span className="spin-scrubber-label">Rotate</span>
-        <input
-          type="range"
-          min={scrubMin}
-          max={scrubMax}
-          step={0.5}
-          value={angle}
-          onChange={onScrub}
-          aria-label="Rotation"
-          style={{ "--p": `${scrubPct}%` }}
-        />
-        <span className="spin-scrubber-value">{readout}</span>
+      <div className="spin-controls" role="group" aria-label="View controls">
+        <button type="button" aria-label="Zoom out" onClick={() => adjust(-0.25)} disabled={zoom <= 1}>
+          <IconMinus size={15} />
+        </button>
+        <button type="button" aria-label="Reset view" onClick={() => { commit(180); setZoom(1); }}>
+          <IconReset size={15} />
+        </button>
+        <button type="button" aria-label="Zoom in" onClick={() => adjust(0.25)} disabled={zoom >= 2.4}>
+          <IconPlus size={15} />
+        </button>
       </div>
-
-      {/* phones & tablets: highlights sit below the canvas so nothing overlaps the model */}
-      {isModel && (
-        <div className="spin-mobile-notes">
-          <div className="spin-pin-pills" role="tablist" aria-label="Villa highlights">
-            {PINS.map((pin) => (
-              <button
-                key={pin.id}
-                type="button"
-                role="tab"
-                aria-selected={activePin === pin.id}
-                className={activePin === pin.id ? "is-active" : ""}
-                onClick={() => setActivePin(pin.id)}
-              >
-                <span>{pin.label}</span> {pin.title}
-              </button>
-            ))}
-          </div>
-          {currentPin && (
-            <div className="spin-note mobile-note">
-              <h3>{currentPin.title}</h3>
-              <p>{currentPin.detail}</p>
-            </div>
-          )}
-        </div>
-      )}
-    </>
+    </div>
   );
 });
 
@@ -500,7 +650,7 @@ export default function SpinViewer() {
             className={mode === "model" ? "is-active" : ""}
             onClick={() => setMode("model")}
           >
-            <IconCube size={15} /> Isometric model
+            <IconCube size={15} /> 3D model
           </button>
           <button
             type="button"
@@ -515,7 +665,7 @@ export default function SpinViewer() {
       </div>
 
       <Reveal y={28} className="spin-shell">
-        <SpinStage mode={mode} />
+        {mode === "model" ? <ModelStage /> : <OrbitStage />}
       </Reveal>
     </section>
   );
