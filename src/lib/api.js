@@ -6,13 +6,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const url = (path) => `${API_BASE}${path}`;
 
 async function request(path, options = {}) {
+  const { headers: optHeaders, ...restOptions } = options;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 9000);
   try {
     const res = await fetch(url(path), {
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-      signal: controller.signal,
-      ...options
+      ...restOptions,
+      headers: { "Content-Type": "application/json", ...(optHeaders || {}) },
+      signal: controller.signal
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -137,4 +138,41 @@ export async function subscribeNewsletter(email, source = "footer") {
     if (err.status && err.status < 500) throw err;
     throw new Error("Could not reach the subscription server right now. Please try again shortly.");
   }
+}
+
+export async function trackEnquiry(referenceCode) {
+  const clean = String(referenceCode || "").trim().toUpperCase();
+  if (!clean) throw new Error("Please enter your booking reference code.");
+  return request(`/api/enquiries/track/${encodeURIComponent(clean)}`);
+}
+
+export async function fetchAdminHealth() {
+  return request("/api/health");
+}
+
+export async function fetchAdminEnquiries(apiKey) {
+  return request("/api/enquiries", {
+    headers: { "x-api-key": apiKey }
+  });
+}
+
+export async function updateEnquiryStatus(referenceCode, status, apiKey) {
+  return request(`/api/enquiries/${encodeURIComponent(referenceCode)}/status`, {
+    method: "PATCH",
+    headers: { "x-api-key": apiKey },
+    body: JSON.stringify({ status })
+  });
+}
+
+export async function deleteAdminEnquiry(referenceCode, apiKey) {
+  return request(`/api/enquiries/${encodeURIComponent(referenceCode)}`, {
+    method: "DELETE",
+    headers: { "x-api-key": apiKey }
+  });
+}
+
+export async function fetchAdminSubscribers(apiKey) {
+  return request("/api/subscribers", {
+    headers: { "x-api-key": apiKey }
+  });
 }

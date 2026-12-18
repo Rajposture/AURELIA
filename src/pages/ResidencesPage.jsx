@@ -9,10 +9,12 @@ import { VillaArt, useFrames } from "../art.jsx";
 import { frameUrl } from "../stage.js";
 import { COLLECTIONS, FALLBACK_RESIDENCES } from "../data/residences.js";
 import { fetchResidences } from "../lib/api.js";
+import { useVault } from "../context/VaultContext.jsx";
 
 export default function ResidencesPage() {
   const hasFrames = useFrames();
   const reduce = useReducedMotion();
+  const { savedSlugs, isSaved, toggleSave, openVault } = useVault();
   const [collection, setCollection] = useState("All");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("featured");
@@ -104,15 +106,27 @@ export default function ResidencesPage() {
 
           <div className="catalog-meta">
             <span>{loading ? "Updating portfolio..." : `Showing ${items.length} residence${items.length === 1 ? "" : "s"}`}</span>
-            {(collection !== "All" || search) && (
-              <button
-                type="button"
-                className="clear-filters"
-                onClick={() => { setCollection("All"); setSearch(""); setSort("featured"); }}
-              >
-                Reset filters
-              </button>
-            )}
+            <div className="catalog-meta-actions">
+              {savedSlugs.length > 0 && (
+                <button
+                  type="button"
+                  className="clear-filters"
+                  onClick={() => openVault(savedSlugs.length >= 2 ? "compare" : "shortlist")}
+                >
+                  <i className="fa-solid fa-bookmark" aria-hidden="true" />{" "}
+                  {savedSlugs.length >= 2 ? `Compare saved (${savedSlugs.length})` : `Open Vault (${savedSlugs.length})`}
+                </button>
+              )}
+              {(collection !== "All" || search) && (
+                <button
+                  type="button"
+                  className="clear-filters"
+                  onClick={() => { setCollection("All"); setSearch(""); setSort("featured"); }}
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
           </div>
 
           {items.length === 0 ? (
@@ -136,50 +150,63 @@ export default function ResidencesPage() {
               animate="show"
               key={`${collection}-${sort}-${items.length}`}
             >
-              {items.map((pr, idx) => (
-                <motion.div
-                  key={pr.slug}
-                  variants={rise}
-                  whileHover={reduce ? undefined : { y: -8 }}
-                  transition={{ type: "spring", stiffness: 300, damping: 24 }}
-                >
-                  <Link className="prop-card catalog-card" to={`/residences/${pr.slug}`}>
-                    <div className="prop-img">
-                      {hasFrames ? (
-                        <RevealImage
-                          src={frameUrl(pr.frame - 1)}
-                          alt={`${pr.name} in ${pr.location}`}
-                          delay={idx * 0.05}
-                          blur={6}
-                          duration={0.8}
-                        />
-                      ) : (
-                        <VillaArt variant={pr.art} />
-                      )}
-                      <span className="property-tag">{pr.tag}</span>
-                      <span className="price-badge">{pr.price}</span>
-                    </div>
-                    <div className="prop-body">
-                      <div className="property-meta">
-                        <span>{pr.collectionLabel}</span>
-                        <span>{pr.status}</span>
+              {items.map((pr, idx) => {
+                const saved = isSaved(pr.slug);
+                return (
+                  <motion.div
+                    key={pr.slug}
+                    className="prop-card-shell"
+                    variants={rise}
+                    whileHover={reduce ? undefined : { y: -8 }}
+                    transition={{ type: "spring", stiffness: 300, damping: 24 }}
+                  >
+                    <Link className="prop-card catalog-card" to={`/residences/${pr.slug}`}>
+                      <div className="prop-img">
+                        {hasFrames ? (
+                          <RevealImage
+                            src={frameUrl(pr.frame - 1)}
+                            alt={`${pr.name} in ${pr.location}`}
+                            delay={idx * 0.05}
+                            blur={6}
+                            duration={0.8}
+                          />
+                        ) : (
+                          <VillaArt variant={pr.art} />
+                        )}
+                        <span className="property-tag">{pr.tag}</span>
+                        <span className="price-badge">{pr.price}</span>
                       </div>
-                      <h3>{pr.name}</h3>
-                      <span className="prop-location">
-                        <i className="fa-solid fa-location-dot" aria-hidden="true" /> {pr.location}
-                      </span>
-                      <p>{pr.tagline}</p>
-                      <div className="property-specs">
-                        <span>{pr.beds} beds</span>
-                        <i aria-hidden="true" />
-                        <span>{pr.baths} baths</span>
-                        <i aria-hidden="true" />
-                        <span>{pr.sqft.toLocaleString()} sq. ft.</span>
+                      <div className="prop-body">
+                        <div className="property-meta">
+                          <span>{pr.collectionLabel}</span>
+                          <span>{pr.status}</span>
+                        </div>
+                        <h3>{pr.name}</h3>
+                        <span className="prop-location">
+                          <i className="fa-solid fa-location-dot" aria-hidden="true" /> {pr.location}
+                        </span>
+                        <p>{pr.tagline}</p>
+                        <div className="property-specs">
+                          <span>{pr.beds} beds</span>
+                          <i aria-hidden="true" />
+                          <span>{pr.baths} baths</span>
+                          <i aria-hidden="true" />
+                          <span>{pr.sqft.toLocaleString()} sq. ft.</span>
+                        </div>
                       </div>
-                    </div>
-                  </Link>
-                </motion.div>
-              ))}
+                    </Link>
+                    <button
+                      type="button"
+                      className={`vault-save-btn is-catalog ${saved ? "is-saved" : ""}`}
+                      aria-label={saved ? `Remove ${pr.name} from Vault` : `Save ${pr.name} to Vault`}
+                      aria-pressed={saved}
+                      onClick={() => toggleSave(pr.slug)}
+                    >
+                      <i className={saved ? "fa-solid fa-bookmark" : "fa-regular fa-bookmark"} aria-hidden="true" />
+                    </button>
+                  </motion.div>
+                );
+              })}
             </motion.div>
           )}
         </section>

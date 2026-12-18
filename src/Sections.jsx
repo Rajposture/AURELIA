@@ -10,6 +10,7 @@ import { VillaArt, useFrames } from "./art.jsx";
 import { frameUrl } from "./stage.js";
 import { FALLBACK_RESIDENCES } from "./data/residences.js";
 import { fetchResidences, subscribeNewsletter, validateEmail } from "./lib/api.js";
+import { useVault } from "./context/VaultContext.jsx";
 
 const asset = (f) => `${import.meta.env.BASE_URL}${f}`;
 
@@ -17,6 +18,7 @@ const asset = (f) => `${import.meta.env.BASE_URL}${f}`;
 export function Residences() {
   const hasFrames = useFrames();
   const reduce = useReducedMotion();
+  const { isSaved, toggleSave } = useVault();
   const [items, setItems] = useState(() => FALLBACK_RESIDENCES.filter((r) => r.featured));
 
   useEffect(() => {
@@ -66,54 +68,63 @@ export function Residences() {
         whileInView="show"
         viewport={{ once: true, amount: 0.15 }}
       >
-        {items.map((pr, idx) => (
-          <motion.div
-            key={pr.slug}
-            variants={rise}
-            whileHover={reduce ? undefined : { y: -8 }}
-            whileTap={{ scale: 0.985 }}
-            transition={{ type: "spring", stiffness: 320, damping: 26 }}
-          >
-            <Link
-              className="prop-card"
-              to={`/residences/${pr.slug}`}
-              aria-label={`View ${pr.name}`}
+        {items.map((pr, idx) => {
+          const saved = isSaved(pr.slug);
+          return (
+            <motion.div
+              key={pr.slug}
+              className="prop-card-shell"
+              variants={rise}
+              whileHover={reduce ? undefined : { y: -8 }}
+              transition={{ type: "spring", stiffness: 320, damping: 26 }}
             >
-              <div className="prop-img">
-                {hasFrames ? (
-                  <RevealImage
-                    src={frameUrl(pr.frame - 1)}
-                    alt={`${pr.name} luxury villa`}
-                    delay={idx * 0.08}
-                    blur={8}
-                    duration={0.95}
-                  />
-                ) : (
-                  <VillaArt variant={pr.art} />
-                )}
-                <span className="property-tag">{pr.tag}</span>
-                <span className="prop-arrow" aria-hidden="true">
-                  <i className="fa-solid fa-arrow-up-right-from-square" />
-                </span>
-              </div>
-              <div className="prop-body">
-                <div className="property-meta">
-                  <span>{pr.collectionLabel}</span>
-                  <span>{pr.number}</span>
+              <Link
+                className="prop-card"
+                to={`/residences/${pr.slug}`}
+                aria-label={`View ${pr.name}`}
+              >
+                <div className="prop-img">
+                  {hasFrames ? (
+                    <RevealImage
+                      src={frameUrl(pr.frame - 1)}
+                      alt={`${pr.name} luxury villa`}
+                      delay={idx * 0.08}
+                      blur={8}
+                      duration={0.95}
+                    />
+                  ) : (
+                    <VillaArt variant={pr.art} />
+                  )}
+                  <span className="property-tag">{pr.tag}</span>
                 </div>
-                <h3>{pr.name}</h3>
-                <p>{pr.tagline}</p>
-                <div className="property-specs">
-                  <span>{pr.beds} beds</span>
-                  <i aria-hidden="true" />
-                  <span>{pr.baths} baths</span>
-                  <i aria-hidden="true" />
-                  <span>{pr.sqft.toLocaleString()} sq. ft.</span>
+                <div className="prop-body">
+                  <div className="property-meta">
+                    <span>{pr.collectionLabel}</span>
+                    <span>{pr.number}</span>
+                  </div>
+                  <h3>{pr.name}</h3>
+                  <p>{pr.tagline}</p>
+                  <div className="property-specs">
+                    <span>{pr.beds} beds</span>
+                    <i aria-hidden="true" />
+                    <span>{pr.baths} baths</span>
+                    <i aria-hidden="true" />
+                    <span>{pr.sqft.toLocaleString()} sq. ft.</span>
+                  </div>
                 </div>
-              </div>
-            </Link>
-          </motion.div>
-        ))}
+              </Link>
+              <button
+                type="button"
+                className={`vault-save-btn ${saved ? "is-saved" : ""}`}
+                aria-label={saved ? `Remove ${pr.name} from Vault` : `Save ${pr.name} to Vault`}
+                aria-pressed={saved}
+                onClick={() => toggleSave(pr.slug)}
+              >
+                <i className={saved ? "fa-solid fa-bookmark" : "fa-regular fa-bookmark"} aria-hidden="true" />
+              </button>
+            </motion.div>
+          );
+        })}
       </motion.div>
     </section>
   );
@@ -390,6 +401,7 @@ export function Footer() {
         <div className="footer-legal">
           <Link to="/about">Heritage</Link>
           <Link to="/contact">Privacy &amp; Enquiries</Link>
+          <Link to="/admin">Advisor Portal</Link>
           <a className="back-top" href="#top" onClick={scrollTop}>
             Back to top <i className="fa-solid fa-arrow-up" />
           </a>

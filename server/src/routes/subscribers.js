@@ -4,7 +4,28 @@ import { getDbState } from "../config/db.js";
 
 const router = express.Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const memorySubscribers = new Set();
+const memorySubscribers = new Map();
+
+/* GET /api/subscribers — protected by ADMIN_API_KEY */
+router.get("/", async (req, res, next) => {
+  try {
+    const expectedKey = process.env.ADMIN_API_KEY;
+    const providedKey = req.header("x-api-key");
+    if (!expectedKey || providedKey !== expectedKey) {
+      return res.status(401).json({ error: "Unauthorized. Provide a valid x-api-key header." });
+    }
+
+    if (!getDbState().connected) {
+      const data = Array.from(memorySubscribers.values()).reverse();
+      return res.json({ storage: "memory-dev", count: data.length, data });
+    }
+
+    const items = await Subscriber.find().sort({ createdAt: -1 }).limit(500).lean();
+    return res.json({ storage: "mongodb", count: items.length, data: items });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 /* POST /api/subscribers */
 router.post("/", async (req, res, next) => {
@@ -23,7 +44,13 @@ router.post("/", async (req, res, next) => {
         });
       }
       const already = memorySubscribers.has(email);
-      memorySubscribers.add(email);
+      if (!already) {
+        memorySubscribers.set(email, {
+          email,
+          source,
+          createdAt: new Date().toISOString()
+        });
+      }
       return res.status(already ? 200 : 201).json({
         alreadySubscribed: already,
         message: already

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion, useScroll } from "motion/react";
 import { EASE } from "./motion.jsx";
+import { useVault } from "./context/VaultContext.jsx";
 
 const asset = (f) => `${import.meta.env.BASE_URL}${f}`;
 
@@ -23,6 +24,7 @@ export default function Header() {
   const reduce = useReducedMotion();
   const location = useLocation();
   const navigate = useNavigate();
+  const { savedSlugs, openVault } = useVault();
   const { scrollYProgress } = useScroll();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -185,22 +187,43 @@ export default function Header() {
             </AnimatePresence>
           </div>
         </div>
+        <button
+          type="button"
+          className="nav-vault-btn"
+          aria-label={`Open VIP Client Vault (${savedSlugs.length} saved)`}
+          onClick={() => openVault("shortlist")}
+        >
+          <i className={savedSlugs.length > 0 ? "fa-solid fa-bookmark" : "fa-regular fa-bookmark"} aria-hidden="true" />
+          <span>Vault</span>
+          {savedSlugs.length > 0 && <strong className="nav-vault-count">{savedSlugs.length}</strong>}
+        </button>
         <Link to="/contact" className={`nav-contact ${location.pathname === "/contact" ? "is-active" : ""}`}>
           Contact <i className="fa-solid fa-arrow-right" />
         </Link>
       </nav>
 
       {/* mobile */}
-      <button
-        ref={toggleRef}
-        className="menu-toggle"
-        aria-label={menuOpen ? "Close menu" : "Open menu"}
-        aria-expanded={menuOpen}
-        aria-controls="mobile-navigation"
-        onClick={() => setMenuOpen((o) => !o)}
-      >
-        <span /><span />
-      </button>
+      <div className="mobile-header-actions">
+        <button
+          type="button"
+          className="mobile-vault-trigger"
+          aria-label={`Open VIP Client Vault (${savedSlugs.length} saved)`}
+          onClick={() => { setMenuOpen(false); openVault("shortlist"); }}
+        >
+          <i className={savedSlugs.length > 0 ? "fa-solid fa-bookmark" : "fa-regular fa-bookmark"} aria-hidden="true" />
+          {savedSlugs.length > 0 && <span>{savedSlugs.length}</span>}
+        </button>
+        <button
+          ref={toggleRef}
+          className="menu-toggle"
+          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          aria-expanded={menuOpen}
+          aria-controls="mobile-navigation"
+          onClick={() => setMenuOpen((o) => !o)}
+        >
+          <span /><span />
+        </button>
+      </div>
       <AnimatePresence>
         {menuOpen && (
           <motion.div
@@ -263,6 +286,13 @@ export default function Header() {
                 {SERVICES.slice(1).map((s) => (
                   <Link key={s.to} to={s.to}>{s.label}</Link>
                 ))}
+                <button
+                  type="button"
+                  className="mobile-vault-row"
+                  onClick={() => { setMenuOpen(false); openVault("track"); }}
+                >
+                  Track private viewing status <i className="fa-solid fa-compass" />
+                </button>
               </motion.div>
               <motion.div
                 variants={{

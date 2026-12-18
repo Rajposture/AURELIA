@@ -87,6 +87,86 @@ const IconReset = (p) => (
   </Svg>
 );
 const IconClose = (p) => (<Svg {...p}><path d="M6 6l12 12M18 6L6 18" /></Svg>);
+const IconSun = (p) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2.4M12 19.6V22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2 12h2.4M19.6 12H22M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7" />
+  </Svg>
+);
+const IconSunset = (p) => (
+  <Svg {...p}>
+    <path d="M17 17a5 5 0 0 0-10 0" />
+    <path d="M12 4v5M5.6 10.6l1.6 1.6M18.4 10.6l-1.6 1.6M3 17h18M6 20h12" />
+  </Svg>
+);
+const IconMoon = (p) => (
+  <Svg {...p}>
+    <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" />
+  </Svg>
+);
+
+const LIGHTING_PRESETS = {
+  day: {
+    sunColor: 0xfff1dc,
+    sunIntensity: 2.6,
+    sunPos: [22, 34, 18],
+    hemiSky: 0xdde8ff,
+    hemiGround: 0x3b342a,
+    hemiIntensity: 0.58,
+    rimColor: 0xd4af6a,
+    rimIntensity: 1.05,
+    envIntensity: 0.34,
+    exposure: 1.05,
+    interior: 0.55,
+    led: 1.1,
+    poolLight: 1.0,
+    waterEmissive: 0.1,
+    fireEmissive: 1.2,
+    fireBase: 1.4,
+    poolAura: 0,
+    salonWarm: 0
+  },
+  sunset: {
+    sunColor: 0xff944d,
+    sunIntensity: 2.35,
+    sunPos: [-26, 11.5, 22],
+    hemiSky: 0xffbe98,
+    hemiGround: 0x2d2028,
+    hemiIntensity: 0.48,
+    rimColor: 0x93adff,
+    rimIntensity: 0.9,
+    envIntensity: 0.25,
+    exposure: 1.02,
+    interior: 1.55,
+    led: 3.2,
+    poolLight: 2.8,
+    waterEmissive: 0.24,
+    fireEmissive: 3.4,
+    fireBase: 5.2,
+    poolAura: 3.6,
+    salonWarm: 4.5
+  },
+  night: {
+    sunColor: 0x7ba3eb,
+    sunIntensity: 0.52,
+    sunPos: [18, 28, -18],
+    hemiSky: 0x2c4170,
+    hemiGround: 0x0d1018,
+    hemiIntensity: 0.36,
+    rimColor: 0x5278c4,
+    rimIntensity: 0.58,
+    envIntensity: 0.14,
+    exposure: 0.98,
+    interior: 2.4,
+    led: 4.8,
+    poolLight: 4.6,
+    waterEmissive: 0.42,
+    fireEmissive: 4.5,
+    fireBase: 7.4,
+    poolAura: 8.5,
+    salonWarm: 9.2
+  }
+};
 
 /* ───────── shared UI pieces ───────── */
 function NoteCard({ pin, onClose, reduce }) {
@@ -154,6 +234,8 @@ const ModelStage = memo(function ModelStage() {
 
   const [status, setStatus] = useState("loading"); // loading | ready | fallback
   const [activePin, setActivePin] = useState("infinity-pool");
+  const [timeOfDay, setTimeOfDay] = useState("day"); // day | sunset | night
+  const lightingTargetRef = useRef("day");
   const currentPin = PINS.find((p) => p.id === activePin) ?? null;
 
   useEffect(() => {
@@ -189,7 +271,8 @@ const ModelStage = memo(function ModelStage() {
         scene.environmentIntensity = 0.32;
 
         /* lighting */
-        scene.add(new THREE.HemisphereLight(0xdde8ff, 0x3b342a, 0.55));
+        const hemi = new THREE.HemisphereLight(0xdde8ff, 0x3b342a, 0.58);
+        scene.add(hemi);
         const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
         sun.position.set(22, 34, 18);
         sun.castShadow = true;
@@ -199,13 +282,18 @@ const ModelStage = memo(function ModelStage() {
         sun.shadow.bias = -0.0004;
         sun.shadow.normalBias = 0.05;
         scene.add(sun);
-        const rim = new THREE.DirectionalLight(0xd4af6a, 1.1);
+        const rim = new THREE.DirectionalLight(0xd4af6a, 1.05);
         rim.position.set(-24, 12, -22);
         scene.add(rim);
 
         /* model */
-        const { root, anchors, occluders } = buildVillaModel();
+        const { root, anchors, occluders, materials, lights } = buildVillaModel();
         scene.add(root);
+
+        const tmpColor = new THREE.Color();
+        const tmpVec = new THREE.Vector3();
+        let curFireBase = LIGHTING_PRESETS.day.fireBase;
+        root.userData.setFireBase?.(curFireBase);
 
         /* shadow catcher + turntable rings */
         const floor = new THREE.Mesh(new THREE.CircleGeometry(70, 64), new THREE.ShadowMaterial({ opacity: 0.38 }));
@@ -332,8 +420,9 @@ const ModelStage = memo(function ModelStage() {
         const tick = () => {
           raf = requestAnimationFrame(tick);
           if (!visible || document.hidden) return;
+          const now = performance.now();
           if (tween) {
-            const k = Math.min(1, (performance.now() - tween.t0) / tween.dur);
+            const k = Math.min(1, (now - tween.t0) / tween.dur);
             const e = ease(k);
             sph.set(
               tween.from.dist + (tween.to.dist - tween.from.dist) * e,
@@ -343,6 +432,36 @@ const ModelStage = memo(function ModelStage() {
             place();
             if (k >= 1) tween = null;
           }
+
+          /* Smooth real-time architectural lighting transition */
+          const preset = LIGHTING_PRESETS[lightingTargetRef.current] || LIGHTING_PRESETS.day;
+          const kLight = reduce ? 1 : 0.07;
+          sun.color.lerp(tmpColor.setHex(preset.sunColor), kLight);
+          sun.intensity += (preset.sunIntensity - sun.intensity) * kLight;
+          sun.position.lerp(tmpVec.set(preset.sunPos[0], preset.sunPos[1], preset.sunPos[2]), kLight);
+          hemi.color.lerp(tmpColor.setHex(preset.hemiSky), kLight);
+          hemi.groundColor.lerp(tmpColor.setHex(preset.hemiGround), kLight);
+          hemi.intensity += (preset.hemiIntensity - hemi.intensity) * kLight;
+          rim.color.lerp(tmpColor.setHex(preset.rimColor), kLight);
+          rim.intensity += (preset.rimIntensity - rim.intensity) * kLight;
+          scene.environmentIntensity += (preset.envIntensity - scene.environmentIntensity) * kLight;
+          renderer.toneMappingExposure += (preset.exposure - renderer.toneMappingExposure) * kLight;
+
+          if (materials) {
+            materials.interior.emissiveIntensity += (preset.interior - materials.interior.emissiveIntensity) * kLight;
+            materials.led.emissiveIntensity += (preset.led - materials.led.emissiveIntensity) * kLight;
+            materials.poolLight.emissiveIntensity += (preset.poolLight - materials.poolLight.emissiveIntensity) * kLight;
+            materials.water.emissiveIntensity += (preset.waterEmissive - materials.water.emissiveIntensity) * kLight;
+            materials.fire.emissiveIntensity += (preset.fireEmissive - materials.fire.emissiveIntensity) * kLight;
+          }
+          if (lights) {
+            lights.poolAuraLight.intensity += (preset.poolAura - lights.poolAuraLight.intensity) * kLight;
+            lights.salonWarmLight.intensity += (preset.salonWarm - lights.salonWarmLight.intensity) * kLight;
+          }
+          curFireBase += (preset.fireBase - curFireBase) * kLight;
+          root.userData.setFireBase?.(curFireBase);
+          root.userData.update?.(now * 0.001);
+
           controls.update();
           frame += 1;
           updatePins(frame % 4 === 0);
@@ -473,6 +592,29 @@ const ModelStage = memo(function ModelStage() {
         </div>
 
         <NoteCard pin={status === "ready" ? currentPin : null} onClose={() => setActivePin(null)} reduce={reduce} />
+
+        <div className="spin-lighting-bar" role="radiogroup" aria-label="Time of day lighting">
+          {[
+            { id: "day", label: "Day", Icon: IconSun },
+            { id: "sunset", label: "Sunset", Icon: IconSunset },
+            { id: "night", label: "Night", Icon: IconMoon }
+          ].map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={timeOfDay === id}
+              className={`spin-light-btn ${timeOfDay === id ? "is-active" : ""}`}
+              onClick={() => {
+                lightingTargetRef.current = id;
+                setTimeOfDay(id);
+              }}
+            >
+              <Icon size={13} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
 
         <div className="spin-controls" role="group" aria-label="View controls">
           <button type="button" aria-label="Zoom out" onClick={() => api.current?.zoom(1.25)}>

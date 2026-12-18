@@ -51,7 +51,7 @@ app.use(
       err.status = 403;
       return cb(err);
     },
-    methods: ["GET", "POST", "OPTIONS"],
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "x-api-key"]
   })
 );
@@ -64,6 +64,7 @@ const writeLimiter = rateLimit({
   limit: 25,
   standardHeaders: "draft-7",
   legacyHeaders: false,
+  skip: (req) => req.method !== "POST",
   message: { error: "Too many submissions from this IP. Please try again in 15 minutes." }
 });
 
@@ -71,8 +72,15 @@ const writeLimiter = rateLimit({
 app.get("/", (_req, res) => {
   res.json({
     service: "Aurelia Estates REST API",
-    version: "1.0.0",
-    endpoints: ["/api/health", "/api/residences", "/api/residences/:slug", "/api/enquiries", "/api/subscribers"]
+    version: "1.1.0",
+    endpoints: [
+      "/api/health",
+      "/api/residences",
+      "/api/residences/:slug",
+      "/api/enquiries",
+      "/api/enquiries/track/:referenceCode",
+      "/api/subscribers"
+    ]
   });
 });
 

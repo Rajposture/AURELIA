@@ -9,10 +9,12 @@ import { VillaArt, useFrames } from "../art.jsx";
 import { frameUrl } from "../stage.js";
 import { FALLBACK_RESIDENCES } from "../data/residences.js";
 import { fetchResidenceBySlug } from "../lib/api.js";
+import { useVault } from "../context/VaultContext.jsx";
 
 export default function ResidenceDetailPage() {
   const { slug } = useParams();
   const hasFrames = useFrames();
+  const { isSaved, toggleSave, openVault } = useVault();
   const [villa, setVilla] = useState(() => FALLBACK_RESIDENCES.find((r) => r.slug === slug) || null);
   const [loading, setLoading] = useState(!villa);
   const [activeFrame, setActiveFrame] = useState(villa?.frame || 150);
@@ -105,6 +107,26 @@ export default function ResidenceDetailPage() {
             <div className="detail-price-box">
               <span>Guide price</span>
               <strong>{villa.price}</strong>
+              <div className="detail-vault-actions">
+                <button
+                  type="button"
+                  className={`detail-vault-btn ${isSaved(villa.slug) ? "is-saved" : ""}`}
+                  onClick={() => toggleSave(villa.slug)}
+                >
+                  <i className={isSaved(villa.slug) ? "fa-solid fa-bookmark" : "fa-regular fa-bookmark"} aria-hidden="true" />
+                  {isSaved(villa.slug) ? "Saved in Vault" : "Save to Vault"}
+                </button>
+                <button
+                  type="button"
+                  className="detail-vault-btn"
+                  onClick={() => {
+                    if (!isSaved(villa.slug)) toggleSave(villa.slug);
+                    openVault("compare");
+                  }}
+                >
+                  <i className="fa-solid fa-table-columns" aria-hidden="true" /> Compare
+                </button>
+              </div>
             </div>
           </div>
         </section>

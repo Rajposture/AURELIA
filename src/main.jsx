@@ -6,6 +6,9 @@ import { MotionConfig, motion, useReducedMotion } from "motion/react";
 import Header from "./Header.jsx";
 import { Footer } from "./Sections.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
+import VaultDrawer from "./components/VaultDrawer.jsx";
+import AIConcierge from "./components/AIConcierge.jsx";
+import { VaultProvider } from "./context/VaultContext.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import { frameUrl } from "./stage.js";
 import "./styles.css";
@@ -15,6 +18,7 @@ const ResidenceDetailPage = lazy(() => import("./pages/ResidenceDetailPage.jsx")
 const AboutPage = lazy(() => import("./pages/AboutPage.jsx"));
 const ServicesPage = lazy(() => import("./pages/ServicesPage.jsx"));
 const ContactPage = lazy(() => import("./pages/ContactPage.jsx"));
+const AdminPage = lazy(() => import("./pages/AdminPage.jsx"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage.jsx"));
 
 function ScrollToTop() {
@@ -72,6 +76,7 @@ function AnimatedRoutes() {
           <Route path="/about" element={<AboutPage />} />
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/contact" element={<ContactPage />} />
+          <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
@@ -84,15 +89,19 @@ function App() {
   return (
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
-        <a className="skip-link" href="#main-content">Skip to content</a>
-        <ScrollToTop />
-        <Header />
-        <ErrorBoundary>
-          <div id="main-content">
-            <AnimatedRoutes />
-          </div>
-        </ErrorBoundary>
-        <Footer />
+        <VaultProvider>
+          <a className="skip-link" href="#main-content">Skip to content</a>
+          <ScrollToTop />
+          <Header />
+          <ErrorBoundary>
+            <div id="main-content">
+              <AnimatedRoutes />
+            </div>
+          </ErrorBoundary>
+          <Footer />
+          <VaultDrawer />
+          <AIConcierge />
+        </VaultProvider>
       </BrowserRouter>
     </MotionConfig>
   );

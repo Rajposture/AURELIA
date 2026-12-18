@@ -12,9 +12,34 @@ const VALID_SERVICES = new Set([
   "Architectural curation",
   "General enquiry"
 ]);
+const VALID_STATUSES = new Set(["new", "contacted", "scheduled", "archived"]);
 
 // Bounded in-memory fallback when MongoDB isn't connected in local dev
 const memoryEnquiries = [];
+
+function requireAdminKey(req, res) {
+  const expectedKey = process.env.ADMIN_API_KEY;
+  const providedKey = req.header("x-api-key");
+  if (!expectedKey || providedKey !== expectedKey) {
+    res.status(401).json({ error: "Unauthorized. Provide a valid x-api-key header." });
+    return false;
+  }
+  return true;
+}
+
+function toPublicTrackingDto(doc) {
+  const firstName = String(doc.name || "Client").trim().split(/\s+/)[0] || "Client";
+  return {
+    referenceCode: doc.referenceCode,
+    clientFirstName: firstName,
+    interest: doc.interest || "General enquiry",
+    serviceType: doc.serviceType || "Private viewing",
+    preferredDate: doc.preferredDate || "",
+    status: doc.status || "new",
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt || doc.createdAt
+  };
+}
 
 function makeRef() {
   const token = crypto.randomBytes(3).toString("hex").toUpperCase();
@@ -108,21 +133,108 @@ router.post("/", async (req, res, next) => {
   }
 });
 
+/* GET /api/enquiries/track/:referenceCode — public non-PII booking status tracker */
+router.get("/track/:referenceCode", async (req, res, next) => {
+  try {
+    const rawCode = String(req.params.referenceCode || "").trim().toUpperCase();
+    if (!/^AUR-\d{4}-[A-Z0-9]{4,12}$/.test(rawCode)) {
+      return res.status(400).json({
+        error: "Please enter a valid booking reference code (e.g. AUR-2026-8F3A1C)."
+      });
+    }
+
+    if (!getDbState().connected) {
+      const found = memoryEnquiries.find((item) => item.referenceCode.toUpperCase() === rawCode);
+      if (!found) {
+        return res.status(404).json({ error: "No private enquiry found with that reference code." });
+      }
+      return res.json({ storage: "memory-dev", data: toPublicTrackingDto(found) });
+    }
+
+    const found = await Enquiry.findOne({ referenceCode: rawCode }).lean();
+    if (!found) {
+      return res.status(404).json({ error: "No private enquiry found with that reference code." });
+    }
+    return res.json({ storage: "mongodb", data: toPublicTrackingDto(found) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 /* GET /api/enquiries — protected by ADMIN_API_KEY */
 router.get("/", async (req, res, next) => {
   try {
-    const expectedKey = process.env.ADMIN_API_KEY;
-    const providedKey = req.header("x-api-key");
-    if (!expectedKey || providedKey !== expectedKey) {
-      return res.status(401).json({ error: "Unauthorized. Provide a valid x-api-key header." });
-    }
+    if (!requireAdminKey(req, res)) return;
 
     if (!getDbState().connected) {
       return res.json({ storage: "memory-dev", count: memoryEnquiries.length, data: memoryEnquiries });
     }
 
-    const items = await Enquiry.find().sort({ createdAt: -1 }).limit(100).lean();
+    const items = await Enquiry.find().sort({ createdAt: -1 }).limit(200).lean();
     return res.json({ storage: "mongodb", count: items.length, data: items });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/* PATCH /api/enquiries/:referenceCode/status — protected by ADMIN_API_KEY */
+router.patch("/:referenceCode/status", async (req, res, next) => {
+  try {
+    if (!requireAdminKey(req, res)) return;
+
+    const rawCode = String(req.params.referenceCode || "").trim().toUpperCase();
+    const status = String(req.body?.status || "").trim().toLowerCase();
+
+    if (!VALID_STATUSES.has(status)) {
+      return res.status(400).json({
+        error: "Status must be one of: new, contacted, scheduled, archived."
+      });
+    }
+
+    if (!getDbState().connected) {
+      const item = memoryEnquiries.find((e) => e.referenceCode.toUpperCase() === rawCode);
+      if (!item) return res.status(404).json({ error: "Enquiry not found." });
+      item.status = status;
+      item.updatedAt = new Date().toISOString();
+      return res.json({ storage: "memory-dev", data: item });
+    }
+
+    const updated = await Enquiry.findOneAndUpdate(
+      { referenceCode: rawCode },
+      { $set: { status } },
+      { new: true }
+    ).lean();
+
+    if (!updated) {
+      return res.status(404).json({ error: "Enquiry not found." });
+    }
+
+    return res.json({ storage: "mongodb", data: updated });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/* DELETE /api/enquiries/:referenceCode — protected by ADMIN_API_KEY */
+router.delete("/:referenceCode", async (req, res, next) => {
+  try {
+    if (!requireAdminKey(req, res)) return;
+
+    const rawCode = String(req.params.referenceCode || "").trim().toUpperCase();
+
+    if (!getDbState().connected) {
+      const idx = memoryEnquiries.findIndex((e) => e.referenceCode.toUpperCase() === rawCode);
+      if (idx === -1) return res.status(404).json({ error: "Enquiry not found." });
+      const [removed] = memoryEnquiries.splice(idx, 1);
+      return res.json({ storage: "memory-dev", deleted: true, referenceCode: removed.referenceCode });
+    }
+
+    const deleted = await Enquiry.findOneAndDelete({ referenceCode: rawCode }).lean();
+    if (!deleted) {
+      return res.status(404).json({ error: "Enquiry not found." });
+    }
+
+    return res.json({ storage: "mongodb", deleted: true, referenceCode: deleted.referenceCode });
   } catch (err) {
     return next(err);
   }

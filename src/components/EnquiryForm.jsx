@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { FALLBACK_RESIDENCES } from "../data/residences.js";
 import { submitEnquiry, validateEnquiryForm } from "../lib/api.js";
 import { EASE } from "../motion.jsx";
+import { useVault } from "../context/VaultContext.jsx";
 
 const SERVICE_OPTIONS = [
   "Private viewing",
@@ -19,6 +20,7 @@ export default function EnquiryForm({
   extended = false,
   requireMessage = false
 }) {
+  const { recordReference, openVault } = useVault();
   const [values, setValues] = useState({
     name: "",
     email: "",
@@ -80,6 +82,7 @@ export default function EnquiryForm({
         sourcePage
       });
       setResult(res);
+      if (res?.referenceCode) recordReference(res.referenceCode);
       setErrors({});
       setValues({
         name: "",
@@ -115,13 +118,24 @@ export default function EnquiryForm({
             <strong>{result.referenceCode}</strong>
           </div>
         )}
-        <button
-          type="button"
-          className="btn-ghost"
-          onClick={() => setResult(null)}
-        >
-          Send another enquiry
-        </button>
+        <div className="enquiry-success-actions">
+          {result.referenceCode && (
+            <button
+              type="button"
+              className="btn-gold"
+              onClick={() => openVault("track", result.referenceCode)}
+            >
+              Track live status <i className="fa-solid fa-compass" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => setResult(null)}
+          >
+            Send another enquiry
+          </button>
+        </div>
       </div>
     );
   }

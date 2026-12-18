@@ -643,6 +643,14 @@ export function buildVillaModel() {
   parasol(-7.9, G + 0.14, 3.2, M.cream.clone());
   parasol(-5.3, G + 0.14, 3.2, M.cream.clone());
 
+  const poolAuraLight = new THREE.PointLight(0x3be8ff, 0, 14, 1.8);
+  poolAuraLight.position.set(IPX, G + 1.5, IPZ);
+  root.add(poolAuraLight);
+
+  const salonWarmLight = new THREE.PointLight(0xffb969, 0, 18, 1.7);
+  salonWarmLight.position.set(0.8, G + 3.2, 4.4);
+  root.add(salonWarmLight);
+
   /* ───────── arrival pier & steps ───────── */
   deck(6.2, 3.8, 8.6, G + 0.14, 6.4, 0.2);
   [[-2.8, -1.6], [2.8, -1.6], [-2.8, 1.6], [2.8, 1.6], [0, 1.6]].forEach(([dx, dz]) => {
@@ -763,12 +771,21 @@ export function buildVillaModel() {
   };
 
   // animated water ripples + flicker
+  let fireBase = 3.5;
+  root.userData.setFireBase = (v) => { fireBase = v; };
   root.userData.update = (t) => {
     poolN.offset.set(t * 0.03, t * 0.02);
     oceanN.offset.set(t * 0.006, -t * 0.004);
     foamTile.offset.set(Math.sin(t * 0.3) * 0.01, t * 0.003);
-    fireLight.intensity = 5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.6;
+    fireLight.intensity = Math.max(0, fireBase + Math.sin(t * 13) * 0.65 + Math.sin(t * 7.3) * 0.45);
   };
   root.userData.occluders = occluders;
-  return { root, anchors, occluders, size: { rx: RX, rz: RZ } };
+  return {
+    root,
+    anchors,
+    occluders,
+    materials: M,
+    lights: { fireLight, poolAuraLight, salonWarmLight },
+    size: { rx: RX, rz: RZ }
+  };
 }
